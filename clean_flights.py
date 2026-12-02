@@ -7,6 +7,7 @@ import pandas as pd
 YEAR = 2025
 ORIGINS = ["LAX", "JFK", "DFW", "ORD", "ATL"]
 RAW_DATA_DIR = Path("data/raw")
+OUTPUT_PATH = Path("data/clean/flights_2025.csv")
 
 COLUMN_NAMES = {
     "FlightDate": "flight_date",
@@ -52,3 +53,22 @@ def clean_month(month):
 
     flights = flights.loc[flights["Origin"].isin(ORIGINS), COLUMNS_TO_KEEP]
     return flights.rename(columns=COLUMN_NAMES)
+
+def main():
+    """Combine all 12 months and save the flights to one CSV."""
+    monthly_flights = []
+
+    for month in range(1, 13):
+        flights = clean_month(month)
+        monthly_flights.append(flights)
+        print(f"{YEAR}-{month:02d}: kept {len(flights):,} flights")
+
+    combined = pd.concat(monthly_flights, ignore_index=True)
+
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    combined.to_csv(OUTPUT_PATH, index=False)
+    print(f"Saved {len(combined):,} flights to {OUTPUT_PATH}")
+
+
+if __name__ == "__main__":
+    main()
