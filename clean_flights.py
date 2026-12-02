@@ -65,6 +65,10 @@ def main():
 
     combined = pd.concat(monthly_flights, ignore_index=True)
 
+    # Make the cancelled and diverted indicators integers.
+    combined["was_cancelled"] = combined["was_cancelled"].astype(int)
+    combined["was_diverted"] = combined["was_diverted"].astype(int)
+
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     combined.to_csv(OUTPUT_PATH, index=False)
     print(f"Saved {len(combined):,} flights to {OUTPUT_PATH}")
