@@ -20,7 +20,7 @@ COLUMN_NAMES = {
     "CRSDepTime": "scheduled_departure_time",
     "CRSArrTime": "scheduled_arrival_time",
     "Cancelled": "was_cancelled",
-    "CancellationCode": "cancellation_reason_code",
+    "CancellationCode": "cancellation_reason",
     "Diverted": "was_diverted",
     "DepDelayMinutes": "departure_delay_minutes",
     "ArrDelay": "arrival_delay_signed_minutes",
@@ -31,6 +31,13 @@ COLUMN_NAMES = {
 }
 
 COLUMNS_TO_KEEP = list(COLUMN_NAMES.keys())
+
+CANCELLATION_REASONS = {
+    "A": "Air carrier",
+    "B": "Extreme weather",
+    "C": "National Aviation System",
+    "D": "Security",
+}
 
 
 def clean_month(month):
@@ -54,6 +61,7 @@ def clean_month(month):
     flights = flights.loc[flights["Origin"].isin(ORIGINS), COLUMNS_TO_KEEP]
     return flights.rename(columns=COLUMN_NAMES)
 
+
 def main():
     """Combine all 12 months and save the flights to one CSV."""
     monthly_flights = []
@@ -68,6 +76,11 @@ def main():
     # Make the cancelled and diverted indicators integers.
     combined["was_cancelled"] = combined["was_cancelled"].astype(int)
     combined["was_diverted"] = combined["was_diverted"].astype(int)
+
+    # Replace the cancellation codes with their written-out reasons.
+    combined["cancellation_reason"] = combined["cancellation_reason"].map(
+        CANCELLATION_REASONS
+    )
 
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     combined.to_csv(OUTPUT_PATH, index=False)
