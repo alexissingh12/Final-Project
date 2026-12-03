@@ -77,3 +77,4 @@ For a proposed ORD → LGA flight on October 15 at 8:00 a.m., the comparison use
 In this sample, United had the lowest cancellation rate, while Delta had the lowest 30+ minute delay rate. Delta’s delay rate was 4.53 percentage points lower than United’s, but its cancellation rate was 2.78 points higher. No airline had the lowest rate on both measures.
 
 These are historical results, not a prediction or guarantee for a future flight. The airlines also have different sample sizes, and this comparison does not account for factors such as day-specific weather or schedule differences.
+Future analysis could repeat this comparison across more routes and months and add daily weather data to see whether the differences persist after accounting for weather. 
