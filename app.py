@@ -60,57 +60,114 @@ def format_origin(code):
     return f"{code} – {ORIGINS[code]}"
 
 
-def count_scheduled_flights(connection, origin, start_date, end_date):
-    """Count the scheduled flights from one origin in the chosen period.
-    Canceled flights are included, since they were still scheduled.
+def format_rate(rate):
+    """Show a rate as a percent, or "No data" when it can't be calculated.
+
+    Input: a percent like 1.42, or None.
+    Output: text like "1.4%" or "No data".
+    """
+    if rate is None:
+        return "No data"
+    return f"{rate:.1f}%"
+
+
+def get_origin_summary(connection, origin, start_date, end_date):
+    """Get the summary numbers for one origin in the chosen period:
+    scheduled flights, number of destinations, cancellation rate,
+    and 30+ minute arrival delay rate (rates are percents).
 
     Input: a DuckDB connection, an origin code like "DFW",
     and the start and end dates of the period.
-    Output: the number of scheduled flights.
+    Output: the four numbers, in that order. A rate is None
+    if there are no flights to calculate it from.
     """
     return connection.execute(
         """
-        SELECT COUNT(*)
+        SELECT
+            COUNT(*) AS scheduled_flights,
+            COUNT(DISTINCT destination_airport_code) AS destinations,
+            100.0 * SUM(was_cancelled) / COUNT(*) AS cancellation_rate,
+            CASE
+                WHEN COUNT(arrival_delay_minutes) = 0 THEN NULL
+                ELSE 100.0
+                    * SUM(CASE WHEN arrival_delay_minutes >= 30 THEN 1 ELSE 0 END)
+                    / COUNT(arrival_delay_minutes)
+            END AS long_delay_rate
         FROM flights
         WHERE origin_airport_code = ?
             AND flight_date >= ?
             AND flight_date < ?
         """,
         [origin, start_date, end_date],
-    ).fetchone()[0]
+    ).fetchone()
 
 
 def main():
     """Show the app's header, the origin and period filters,
-    and the number of scheduled flights for that selection.
+    and summary cards for the chosen origin and period.
 
     Input: none.
     Output: none. Draws the page in Streamlit.
     """
-    st.set_page_config(page_title="2025 Flight Reliability", layout="wide")
-
-    st.title("2025 Flight Reliability")
+    
+    st.markdown("### Will your flight take off on time?")
     st.caption(
-        "How reliable were nonstop domestic flights from ATL, DFW, JFK, "
-        "LAX, and ORD in 2025? Data: Bureau of Transportation Statistics."
+        "**Flight Reliability Check** · Before you book, see how flights "
+        "from five of the busiest U.S. hubs performed in 2025: how often "
+        "they were canceled, how often they arrived 30+ minutes late, "
+        "and which routes ran smoothly."
     )
+    
 
-    origin_column, period_column = st.columns(2)
-    origin = origin_column.selectbox(
-        "Origin airport",
-        list(ORIGINS),
-        index=1,
-        format_func=format_origin,
-    )
-    period = period_column.selectbox("Period", PERIODS, index=1)
+    with st.container(border=True):
+        origin_column, period_column = st.columns(2)
+        origin = origin_column.selectbox(
+            "Origin airport",
+            list(ORIGINS),
+            index=1,
+            format_func=format_origin,
+        )
+        period = period_column.selectbox("Period", PERIODS, index=1)
+
     start_date, end_date = get_period_dates(period)
 
     connection = get_connection()
-    flight_count = count_scheduled_flights(
-        connection, origin, start_date, end_date
+    scheduled_flights, destinations, cancellation_rate, long_delay_rate = (
+        get_origin_summary(connection, origin, start_date, end_date)
     )
 
-    st.metric("Scheduled flights", f"{flight_count:,}")
+    flights_card, destinations_card, cancel_card, delay_card = st.columns(4)
+    flights_card.metric(
+        "Scheduled flights",
+        f"{scheduled_flights:,}",
+        help="All scheduled flights, including canceled ones.",
+        border=True,
+    )
+    destinations_card.metric(
+        "Destinations",
+        destinations,
+        help="Airports with at least one nonstop flight from this origin.",
+        border=True,
+    )
+    cancel_card.metric(
+        "Cancellation rate",
+        format_rate(cancellation_rate),
+        help="Canceled flights ÷ all scheduled flights.",
+        border=True,
+    )
+    delay_card.metric(
+        "30+ min delay rate",
+        format_rate(long_delay_rate),
+        help=(
+            "Flights arriving 30+ minutes late ÷ flights "
+            "with a recorded arrival delay."
+        ),
+        border=True,
+    )
+
+    st.caption("Data Source: Bureau of Transportation Statistics.")
+
+    connection.close()
 
 
 if __name__ == "__main__":
