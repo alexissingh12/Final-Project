@@ -1,11 +1,23 @@
 from database import get_connection
 
 
-def departure_window_reliability(connection):
-	"""Calculate flight reliability by departure window.
+def departure_window_reliability(
+	connection, origin, destination, month=None, airline=None 
+):
+	"""Calculate flight reliability by scheduled departure window.
 
-	Input: an open DuckDB connection.
-	Output: a DataFrame with flight counts and reliability rates.
+	Input: 
+		connection: an open DuckDB connection.
+		origin: origin airport code.
+		destination: destination airport code.
+		month: month number (1-12), or None for all of 2025.
+		airline: marketing airline code, or None for all airlines.
+
+	Output: a DataFrame with scheduled flight counts, cancellation counts, recorded arrival counts, long-delay counts, cancellation rates, and long-delay rates for each matching departure window. 
+
+	Cancellation rates use all scheduled flights as the denominator.
+	Long-delay rates use flights with recorded arrival delays.
+	Both rates are expressed as percentages.
 	"""
 	return connection.execute(
 		"""
@@ -35,20 +47,29 @@ def departure_window_reliability(connection):
 			) / NULLIF(COUNT(arrival_delay_minutes), 0)
 				AS long_delay_rate
 		FROM flights 
+		WHERE origin_airport_code = ?
+			AND destination_airport_code = ?
+			AND (? IS NULL OR MONTH(flight_date) = ?)
+			AND (? IS NULL OR marketing_airline_code = ?)
 		GROUP BY departure_window
-		"""
+		""",
+		[origin, destination, month, month, airline, airline],
 		).df()
 
 
 def main():
-	"""Print flight reliability results for verification.
+	"""Print reliability results for DFW to DEN in January.
 
 	Input: none.
 	Output: none. Prints the query results.
 	"""
 
 	connection = get_connection()
-	print(departure_window_reliability(connection).to_string(index=False))
+
+	print(
+		departure_window_reliability(
+			connection, "DFW", "DEN", 1
+		).to_string(index=False))
 	connection.close()
 
 
