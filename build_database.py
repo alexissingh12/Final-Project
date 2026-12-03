@@ -79,25 +79,84 @@ def load_airports(connection):
     Input: an open DuckDB connection.
     Output: none. Creates or replaces the airports table.
     """
+    # OurAirports lists Palm Beach International (ident KPBI) under the
+    # code DJT, but the BTS flight data uses PBI, so we use PBI for it.
+    
     connection.execute(
         """
         CREATE OR REPLACE TABLE airports AS
         SELECT
-            iata_code AS airport_code,
+            CASE WHEN ident = 'KPBI' THEN 'PBI' ELSE iata_code END
+                AS airport_code,
             name AS airport_name,
             municipality AS city,
             latitude_deg AS latitude,
             longitude_deg AS longitude
         FROM read_csv(?, header = true)
         WHERE scheduled_service = 'yes'
-            AND iata_code IN (
-                SELECT origin_airport_code FROM flights
-                UNION
-                SELECT destination_airport_code FROM flights
+            AND (
+                ident = 'KPBI'
+                OR iata_code IN (
+                    SELECT origin_airport_code FROM flights
+                    UNION
+                    SELECT destination_airport_code FROM flights
+                )
             )
         """,
         [str(AIRPORTS_CSV)],
     )
+
+def check_database(connection):
+    """Print checks that the database matches what the team expects:
+    1,344,586 flights, 5 origin airports, 12 months, no duplicate
+    airport codes, and coordinates for every destination.
+
+    Input: an open DuckDB connection.
+    Output: none. Prints the result of each check.
+    """
+    flight_count = connection.execute(
+        "SELECT COUNT(*) FROM flights"
+    ).fetchone()[0]
+    print(f"Flights: {flight_count:,} (expected 1,344,586)")
+
+    origin_count = connection.execute(
+        "SELECT COUNT(DISTINCT origin_airport_code) FROM flights"
+    ).fetchone()[0]
+    print(f"Origin airports: {origin_count} (expected 5)")
+
+    month_count = connection.execute(
+        "SELECT COUNT(DISTINCT MONTH(flight_date)) FROM flights"
+    ).fetchone()[0]
+    print(f"Months: {month_count} (expected 12)")
+
+    duplicate_count = connection.execute(
+        "SELECT COUNT(*) - COUNT(DISTINCT airport_code) FROM airports"
+    ).fetchone()[0]
+    print(f"Duplicate airport codes: {duplicate_count} (expected 0)")
+
+    joined_count = connection.execute(
+        """
+        SELECT COUNT(*)
+        FROM flights
+        LEFT JOIN airports
+            ON flights.destination_airport_code = airports.airport_code
+        """
+    ).fetchone()[0]
+    print(f"Flights after joining airports: {joined_count:,} (expected 1,344,586)")
+
+    missing = connection.execute(
+        """
+        SELECT DISTINCT destination_airport_code
+        FROM flights
+        WHERE destination_airport_code NOT IN (
+            SELECT airport_code FROM airports
+        )
+        ORDER BY destination_airport_code
+        """
+    ).fetchall()
+    print(f"Destinations missing coordinates: {len(missing)}")
+    for row in missing:
+        print(f"  {row[0]}")
 
 
 def main():
@@ -110,17 +169,13 @@ def main():
     """
     connection = duckdb.connect(str(DATABASE_PATH))
     load_flights(connection)
-
     download_airports()
     load_airports(connection)
 
-    row_count = connection.execute("SELECT COUNT(*) FROM flights").fetchone()[0]
-    print(f"flights table: {row_count:,} rows")
-
-    airport_count = connection.execute("SELECT COUNT(*) FROM airports").fetchone()[0]
-    print(f"airports table: {airport_count:,} rows")
+    check_database(connection)
 
     connection.close()
+
 
 if __name__ == "__main__":
     main()
