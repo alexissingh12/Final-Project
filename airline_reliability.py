@@ -19,7 +19,18 @@ def airline_reliability(connection, origin=None, destination=None, month=None):
             COUNT(*) FILTER (WHERE arrival_delay_minutes >= 30) AS long_delays,
             1.0 * SUM(was_cancelled) / COUNT(*) AS cancellation_rate,
             1.0 * COUNT(*) FILTER (WHERE arrival_delay_minutes >= 30)
-                / NULLIF(COUNT(arrival_delay_minutes), 0) AS long_delay_rate
+                / NULLIF(COUNT(arrival_delay_minutes), 0) AS long_delay_rate,
+            COUNT(arrival_delay_signed_minutes) AS punctuality_arrivals,
+            COUNT(*) FILTER (
+                WHERE arrival_delay_signed_minutes <= 0
+            ) AS on_time_arrivals,
+            COUNT(*) FILTER (
+                WHERE arrival_delay_signed_minutes > 0
+                  AND arrival_delay_signed_minutes < 30
+            ) AS late_under_30_arrivals,
+            COUNT(*) FILTER (
+                WHERE arrival_delay_signed_minutes >= 30
+            ) AS late_30_plus_arrivals
         FROM flights
         WHERE flight_date >= DATE '2025-01-01'
           AND flight_date < DATE '2026-01-01'
