@@ -52,6 +52,7 @@ We only keep airports with scheduled passenger service, because some closed airp
 The script prints these checks every time it runs:
 
 | Check | Expected |
+|---|---|
 | Flights | 1,344,586 |
 | Origin airports | 5 |
 | Months | 12 |
