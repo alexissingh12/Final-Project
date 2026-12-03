@@ -1,12 +1,13 @@
 from database import get_connection
 
 
-def airline_reliability(connection):
-    """Calculate 2025 flight counts and reliability rates for each
-    marketing airline across all five origins.
+def airline_reliability(connection, origin=None, destination=None, month=None):
+    """Calculate 2025 flight counts and reliability rates by marketing airline.
 
-    Input: an open DuckDB connection.
-    Output: a DataFrame with one row per airline.
+    Inputs: an open DuckDB connection, optional origin and destination
+    airport codes, and an optional month number (1–12).
+    A filter set to None includes all available values for that filter.
+    Output: a DataFrame with one row per matching airline.
     """
     return connection.execute(
         """
@@ -20,9 +21,15 @@ def airline_reliability(connection):
             1.0 * COUNT(*) FILTER (WHERE arrival_delay_minutes >= 30)
                 / NULLIF(COUNT(arrival_delay_minutes), 0) AS long_delay_rate
         FROM flights
+        WHERE flight_date >= DATE '2025-01-01'
+          AND flight_date < DATE '2026-01-01'
+          AND (? IS NULL OR origin_airport_code = ?)
+          AND (? IS NULL OR destination_airport_code = ?)
+          AND (? IS NULL OR MONTH(flight_date) = ?)
         GROUP BY marketing_airline_code
         ORDER BY scheduled_flights DESC
-        """
+        """,
+        [origin, origin, destination, destination, month, month],
     ).df()
 
 
