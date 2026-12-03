@@ -59,3 +59,22 @@ The script prints these checks every time it runs:
 | Duplicate airport codes | 0 |
 | Flights after joining airports | 1,344,586 |
 | Destinations missing coordinates | 0 |
+
+## Analysis
+
+### Comparing airlines on ORD → LGA
+
+For each option, the comparison matches flights by route, marketing airline, the proposed date’s month in 2025, and the scheduled departure window. Cancellation rates use all scheduled flights. The 30+ minute arrival-delay rate uses only flights with a recorded arrival delay.
+
+For a proposed ORD → LGA flight on October 15 at 8:00 a.m., the comparison uses October 2025 flights in the 6 a.m. to before-noon window:
+
+| Airline | Scheduled flights | Cancellations | 30+ minute arrival delays |
+|---|---:|---:|---:|
+| United (UA) | 182 | 0 of 182 (0.00%) | 24 of 182 (13.19%) |
+| American (AA) | 145 | 2 of 145 (1.38%) | 26 of 142 (18.31%) |
+| Delta (DL) | 108 | 3 of 108 (2.78%) | 9 of 104 (8.65%) |
+
+In this sample, United had the lowest cancellation rate, while Delta had the lowest 30+ minute delay rate. Delta’s delay rate was 4.53 percentage points lower than United’s, but its cancellation rate was 2.78 points higher. No airline had the lowest rate on both measures.
+
+These are historical results, not a prediction or guarantee for a future flight. The airlines also have different sample sizes, and this comparison does not account for factors such as day-specific weather or schedule differences.
+Future analysis could repeat this comparison across more routes and months and add daily weather data to see whether the differences persist after accounting for weather. 
