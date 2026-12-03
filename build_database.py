@@ -3,11 +3,13 @@ from pathlib import Path
 import duckdb
 import requests
 
+from database import DATABASE_PATH
+
 
 FLIGHTS_CSV = Path("data/clean/flights_2025.csv")
 AIRPORTS_URL = "https://davidmegginson.github.io/ourairports-data/airports.csv"
 AIRPORTS_CSV = Path("data/raw/airports.csv")
-DATABASE_PATH = Path("data/flights.duckdb")
+
 
 
 def load_flights(connection):
