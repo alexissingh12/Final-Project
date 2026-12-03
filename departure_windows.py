@@ -17,7 +17,8 @@ def departure_window_reliability(
 
 	Cancellation rates use all scheduled flights as the denominator.
 	Long-delay rates use flights with recorded arrival delays.
-	Both rates are expressed as percentages.
+	Both rates are expressed as proportions between 0 and 1.
+	Rates are converted to percentages for dispay in Streamlit.
 	"""
 	return connection.execute(
 		"""
@@ -37,9 +38,9 @@ def departure_window_reliability(
 					ELSE 0
 				END
 			) AS long_delays,
-			100.0 * SUM(was_cancelled) / COUNT(*)
+			1.0 * SUM(was_cancelled) / COUNT(*)
 				AS cancellation_rate,
-			100.0 * SUM(
+			1.0 * SUM(
 				CASE 
 					WHEN arrival_delay_minutes >= 30 THEN 1
 					ELSE 0
