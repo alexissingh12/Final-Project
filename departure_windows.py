@@ -2,14 +2,14 @@ from database import get_connection
 
 
 def departure_window_reliability(
-	connection, origin, destination, month=None, airline=None 
+	connection, origin=None, destination=None, month=None, airline=None 
 ):
 	"""Calculate flight reliability by scheduled departure window.
 
 	Input: 
 		connection: an open DuckDB connection.
-		origin: origin airport code.
-		destination: destination airport code.
+		origin: origin airport code or None for all five origin airports.
+		destination: destination airport code, or None for all destinations.
 		month: month number (1-12), or None for all of 2025.
 		airline: marketing airline code, or None for all airlines.
 
@@ -47,13 +47,13 @@ def departure_window_reliability(
 			) / NULLIF(COUNT(arrival_delay_minutes), 0)
 				AS long_delay_rate
 		FROM flights 
-		WHERE origin_airport_code = ?
-			AND destination_airport_code = ?
+		WHERE (? IS NULL OR origin_airport_code = ?)
+			AND (? IS NULL OR destination_airport_code = ?)
 			AND (? IS NULL OR MONTH(flight_date) = ?)
 			AND (? IS NULL OR marketing_airline_code = ?)
 		GROUP BY departure_window
 		""",
-		[origin, destination, month, month, airline, airline],
+		[origin, origin, destination, destination, month, month, airline, airline],
 		).df()
 
 
