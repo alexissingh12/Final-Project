@@ -1,8 +1,20 @@
 import streamlit as st
 import plotly.express as px
 
-from database import get_connection
 from departure_windows import departure_window_reliability
+
+AIRLINE_NAMES = {
+    "AA": "American Airlines",
+    "DL": "Delta Air Lines",
+    "UA": "United Airlines",
+    "WN": "Southwest Airlines",
+    "B6": "JetBlue",
+    "F9": "Frontier Airlines",
+    "AS": "Alaska Airlines",
+    "NK": "Spirit Airlines",
+    "HA": "Hawaiian Airlines",
+    "G4": "Allegiant Air",
+}
 
 
 def show_departure_window_view(
@@ -21,6 +33,26 @@ def show_departure_window_view(
         None. Displays an interactive bar chart and a table
         of flight reliability statistics in Streamlit.
     """
+    airlines = connection.execute(
+        """
+        SELECT DISTINCT marketing_airline_code
+        FROM flights
+        WHERE (? IS NULL OR origin_airport_code = ?)
+            AND (? IS NULL OR destination_airport_code = ?)
+            AND (? IS NULL OR MONTH(flight_date) = ?)
+        ORDER BY marketing_airline_code
+        """,
+        [origin, origin, destination, destination, month, month],
+    ).df()
+
+    airline = st.selectbox(
+        "Select an airline:",
+        ["All Airlines"] + airlines["marketing_airline_code"].tolist(),
+        format_func=lambda code: AIRLINE_NAMES.get(code, code),
+    )
+
+    if airline == "All Airlines":
+        airline = None
 
     results = departure_window_reliability(
         connection, origin, destination, month, airline
@@ -116,69 +148,3 @@ def show_departure_window_view(
                 )
             },
         )
-
-
-def main():
-    """Test the departure-window visualization."""
-
-    connection = get_connection()
-
-    origin = st.selectbox(
-        "Select an origin airport:", ["All Origins", "ATL", "DFW", "JFK", "LAX", "ORD"]
-    )
-
-    if origin == "All Origins":
-        origin = None
-
-    destinations = connection.execute(
-        """
-		SELECT DISTINCT destination_airport_code
-		FROM flights
-		WHERE (? IS NULL OR origin_airport_code = ?)
-		ORDER BY destination_airport_code
-		""",
-        [origin, origin],
-    ).df()
-
-    destination = st.selectbox(
-        "Select a destination airport:",
-        ["All Destinations"] + destinations["destination_airport_code"].tolist(),
-    )
-
-    if destination == "All Destinations":
-        destination = None
-
-    month = st.selectbox(
-        "Select a month:", ["All Months", 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-    )
-
-    if month == "All Months":
-        month = None
-
-    airlines = connection.execute(
-        """
-		SELECT DISTINCT marketing_airline_code
-		FROM flights
-		WHERE (? IS NULL OR origin_airport_code = ?)
-			AND (? IS NULL OR destination_airport_code = ?)
-			AND (? IS NULL OR MONTH (flight_date) = ?)
-		ORDER BY marketing_airline_code
-		""",
-        [origin, origin, destination, destination, month, month],
-    ).df()
-
-    airline = st.selectbox(
-        "Select an airline:",
-        ["All Airlines"] + airlines["marketing_airline_code"].tolist(),
-    )
-
-    if airline == "All Airlines":
-        airline = None
-
-    show_departure_window_view(connection, origin, destination, month, airline)
-
-    connection.close()
-
-
-if __name__ == "__main__":
-    main()
