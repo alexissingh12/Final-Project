@@ -14,25 +14,27 @@ def airline_reliability(connection, origin=None, destination=None, month=None):
         SELECT
             marketing_airline_code AS airline,
             COUNT(*) AS scheduled_flights,
+            
             COUNT(*) FILTER (WHERE was_cancelled = 1) AS cancellations,
-            1.0 * cancellations / scheduled_flights AS cancellation_rate,
+            cancellations / scheduled_flights AS cancellation_rate,
+            
             COUNT(arrival_delay_signed_minutes) AS punctuality_arrivals,
             COUNT(*) FILTER (
                 WHERE arrival_delay_signed_minutes <= 0
             ) AS on_time_arrivals,
+            
             COUNT(*) FILTER (
                 WHERE arrival_delay_signed_minutes > 0
                   AND arrival_delay_signed_minutes < 30
             ) AS late_under_30_arrivals,
+            
             COUNT(*) FILTER (
                 WHERE arrival_delay_signed_minutes >= 30
             ) AS late_30_plus_arrivals,
-            1.0 * on_time_arrivals
-                / NULLIF(punctuality_arrivals, 0) AS on_time_rate,
-            1.0 * late_under_30_arrivals
-                / NULLIF(punctuality_arrivals, 0) AS late_under_30_rate,
-            1.0 * late_30_plus_arrivals
-                / NULLIF(punctuality_arrivals, 0) AS late_30_plus_rate
+            
+            on_time_arrivals / NULLIF(punctuality_arrivals, 0) AS on_time_rate,
+            late_under_30_arrivals / NULLIF(punctuality_arrivals, 0) AS late_under_30_rate,
+            late_30_plus_arrivals / NULLIF(punctuality_arrivals, 0) AS late_30_plus_rate
         FROM flights
         WHERE flight_date >= DATE '2025-01-01'
           AND flight_date < DATE '2026-01-01'
