@@ -1,3 +1,5 @@
 data/raw/
 data/clean/
 data/*.duckdb
+.DS_Store
+__pycache__/
