@@ -78,3 +78,43 @@ In this sample, United had the lowest cancellation rate, while Delta had the low
 
 These are historical results, not a prediction or guarantee for a future flight. The airlines also have different sample sizes, and this comparison does not account for factors such as day-specific weather or schedule differences.
 Future analysis could repeat this comparison across more routes and months and add daily weather data to see whether the differences persist after accounting for weather. 
+
+
+### Daily Disruptions  (Anika)
+The timeline examines how cancellations and long arrival-delay rates changed across dates in 2025. 'Explore a Day' dashboard lets users select a date and inspect its totals, breakdowns, cancellation reasons and the flight details. 
+
+We calculated both rates in DuckDB using the selected origin, date, and optional destination and airline filters. The following rates were calculated: 
+
+- Cancellation rate: cancelled flights divided by all scheduled flights 
+- Long-delay rate: arrivals delayed at least 30 minutes divided by flights with a recorded arrival delay 
+
+Rates are expressed as percentages. Missing arrival delays are excluded from the delay denominator. A zero denominator produces "No data," rather than 0%. 
+
+### Findings (Anika)
+
+For each origin, we identified the date with the highest cancellation rates in 2025. The delay rates below describes the same dates. 
+
+| Origin | Date | Cancelled / scheduled flights | Cancellation rate | Long delays / recorded arrivals | Long-delay rate |
+|---|---|---:|---:|---:|---:|
+| ATL | January 10 | 738 / 863 | 85.5% | 121 / 125 | 96.8% |
+| DFW | January 9 | 758 / 886 | 85.6% | 104 / 126 | 82.5% |
+| JFK | December 14 | 132 / 351 | 37.6% | 199 / 218 | 91.3% |
+| LAX | November 9 | 44 / 571 | 7.7% | 141 / 524 | 26.9% |
+| ORD | November 29 | 631 / 1,042 | 60.6% | 366 / 409 | 89.5% |
+
+The highest daily cancellation rates varied substantially across origins. ATL and DFW each had a day when ~86^ of scheduled flights were cancelled. LAX's highest daily cancellation rate was 7.7%. 
+
+On the peak cancellation dates for ATL, DFW, JFK, and ORD, more than 80% of flights with recorded arrival delays arrived within 30 minutes late. These delay rates describe recorded arrivals, while cancellation rates describe all scheduled flights. 
+
+### Limitations (Anika)
+
+These are the peak cancellation days, not annual averages or the dates with the highest delay rates. They occured on different dates and do not establish which airport is generally most reliable. 
+
+The analysis covers only five origin airports during 2025. Missing arrival delays are excluded from delay rates. Cancellation reasons are available, but reasons for arrival delays are not included in the cleaned dataset. These results describe historical outcomes and do not establish causes or predict future performance. 
+
+### Future (Anika)
+
+Future analysis could compare annual and monthly rates, include more airports and years, and add weather data to investigate factors associated with daily disruptions. 
+
+
+
