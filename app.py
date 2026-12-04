@@ -1,5 +1,4 @@
 from datetime import date
-from display_labels import ORIGIN_CITIES
 
 import plotly.express as px
 import streamlit as st
@@ -9,6 +8,7 @@ from compare_options import get_comparable_flight_summary
 from compare_options_view import render_compare_options
 from database import get_connection
 from departure_window_view import show_departure_window_view
+from display_labels import ORIGIN_CITIES
 from timeline_view import format_airline, render_explore_day, render_timeline
 
 MONTHS = [
@@ -217,12 +217,6 @@ def make_destination_map(destination_table, average_delay_rate):
             "cancellation_rate",
             "long_delay_rate",
         ],
-        labels={
-            "destination": "Airport",
-            "scheduled_flights": "Scheduled flights",
-            "cancellation_rate": "Cancellation rate (%)",
-            "long_delay_rate": "30+ min delay rate (%)",
-        },
         scope="usa",
         color_continuous_scale=["#16a34a", "#f59e0b", "#dc2626"],
         size_max=25,
@@ -266,9 +260,9 @@ def make_destination_map(destination_table, average_delay_rate):
 
 
 def main():
-    """Show the app's header, then the filters and summary cards on the
-    left and the destination map on the right, for the chosen origin
-    and period.
+    """Show the app's header, filters, summary cards, and destination
+    map for the chosen origin and period, then a destination dropdown
+    and four tabs that look closer at one route.
 
     Input: none.
     Output: none. Draws the page in Streamlit.
