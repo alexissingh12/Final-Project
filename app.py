@@ -301,8 +301,23 @@ def main():
             st.plotly_chart(
                 make_destination_map(destination_table, long_delay_rate)
             )
+        st.caption("Data Source: Bureau of Transportation Statistics.")
 
-    st.caption("Data Source: Bureau of Transportation Statistics.")
+    st.markdown("#### Look closer at one route")
+    destination_labels = dict(
+        zip(
+            destination_table["destination"],
+            destination_table["destination"] + " – " + destination_table["city"],
+        )
+    )
+    route_column, _ = st.columns([1, 2])
+    destination = route_column.selectbox(
+        f"Destination from {origin}",
+        list(destination_labels),
+        index=None,
+        placeholder="Choose a destination",
+        format_func=destination_labels.get,
+    )
 
     connection.close()
 
