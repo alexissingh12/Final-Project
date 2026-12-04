@@ -1,4 +1,4 @@
-"""Display daily flight reliability in Streamlit."""
+"""Display the flight timeline and Explore a Day in Streamlit."""
 
 from calendar import month_name
 from datetime import date, timedelta
@@ -7,7 +7,21 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from timeline_queries import get_timeline
+from database import get_connection
+from timeline_queries import (
+    get_day_breakdown,
+    get_day_flights,
+    get_day_summary,
+    get_timeline,
+)
+
+
+def format_rate(value):
+    """Take a percentage value and return a label or 'No data'."""
+    if pd.isna(value):
+        return "No data"
+    return f"{value:.2f}%"
+
 
 def render_timeline(
     connection,
@@ -30,7 +44,6 @@ def render_timeline(
         "Historical results describe past performance."
     )
 
-
     metric_label = st.radio(
         "Show",
         ["Cancellation rate", "30+ minute arrival-delay rate"],
@@ -50,6 +63,7 @@ def render_timeline(
             "recorded_arrivals",
         ),
     }
+
     rate_column, numerator_column, denominator_column = metrics[
         metric_label
     ]
@@ -79,6 +93,7 @@ def render_timeline(
         end_date - timedelta(days=1),
         name="flight_date",
     )
+
     chart_data = (
         results.set_index("flight_date")
         .reindex(calendar)
@@ -111,6 +126,7 @@ def render_timeline(
             "<extra></extra>"
         )
     )
+
     chart.update_yaxes(range=[0, 100])
     st.plotly_chart(chart)
 
@@ -131,12 +147,221 @@ def render_timeline(
     )
 
 
-def main():
-    """Open the shared database and preview the timeline with local filters."""
-    from database import get_connection
+def render_cancellation_reasons(
+    connection,
+    origin,
+    selected_date,
+    destination=None,
+    airline=None,
+):
+    """Take day filters and render cancellation counts by reported reason."""
+    st.markdown("#### Cancellation reasons")
 
-    st.set_page_config(page_title="Flight Timeline", layout="wide")
-    st.title("2025 Flight Timeline")
+    reasons = connection.execute(
+        """
+        SELECT
+            COALESCE(
+                NULLIF(TRIM(cancellation_reason), ''),
+                'Reason not recorded'
+            ) AS reason,
+            COUNT(*) AS cancelled_flights
+        FROM flights
+        WHERE origin_airport_code = ?
+          AND flight_date = CAST(? AS DATE)
+          AND (? IS NULL OR destination_airport_code = ?)
+          AND (? IS NULL OR marketing_airline_code = ?)
+          AND was_cancelled = 1
+        GROUP BY reason
+        ORDER BY cancelled_flights DESC, reason;
+        """,
+        [
+            origin,
+            selected_date,
+            destination,
+            destination,
+            airline,
+            airline,
+        ],
+    ).df()
+
+    if reasons.empty:
+        st.info("No cancellations in this selection.")
+        return
+
+    chart = px.bar(
+        reasons,
+        x="cancelled_flights",
+        y="reason",
+        orientation="h",
+        text="cancelled_flights",
+        labels={
+            "cancelled_flights": "Cancelled flights",
+            "reason": "Reported reason",
+        },
+    )
+
+    chart.update_yaxes(
+        categoryorder="array",
+        categoryarray=reasons["reason"].tolist(),
+        autorange="reversed",
+    )
+    chart.update_xaxes(rangemode="tozero", tickformat=",d")
+    chart.update_traces(
+        hovertemplate=(
+            "%{y}<br>"
+            "%{x:,.0f} cancelled flights"
+            "<extra></extra>"
+        )
+    )
+
+    st.plotly_chart(chart)
+    st.caption(
+        "Reported cancellation reasons only. "
+        "Reasons for arrival delays are not available in this dataset."
+    )
+
+
+def render_explore_day(
+    connection,
+    origin,
+    destination=None,
+    airline=None,
+):
+    """Take a connection and filters; show a selected day's flight results."""
+    st.subheader("Explore a Day")
+
+    selected_date = st.date_input(
+        "Choose a date in 2025",
+        value=date(2025, 1, 10),
+        min_value=date(2025, 1, 1),
+        max_value=date(2025, 12, 31),
+        key="explore_day_date",
+    )
+
+    st.caption(
+        "Uses the origin, destination, and airline filters in the sidebar. "
+        "This date is independent of the timeline period. "
+        "Departure times are local to the origin airport."
+    )
+
+    filters = {
+        "origin": origin,
+        "flight_date": selected_date,
+        "destination": destination,
+        "airline": airline,
+    }
+
+    summary = get_day_summary(connection, **filters).iloc[0]
+
+    if summary["scheduled_flights"] == 0:
+        st.info("No matching flights for this date and selection.")
+        return
+
+    columns = st.columns(3)
+
+    columns[0].metric(
+        "Scheduled flights",
+        f"{int(summary['scheduled_flights']):,}",
+    )
+
+    columns[1].metric(
+        "Cancellation rate",
+        format_rate(summary["cancellation_rate"]),
+    )
+    columns[1].caption(
+        f"{int(summary['cancelled_flights']):,} cancelled out of "
+        f"{int(summary['scheduled_flights']):,} scheduled flights."
+    )
+
+    columns[2].metric(
+        "30+ minute arrival-delay rate",
+        format_rate(summary["long_delay_rate"]),
+    )
+    columns[2].caption(
+        f"{int(summary['long_delays']):,} long delays out of "
+        f"{int(summary['recorded_arrivals']):,} recorded arrivals."
+    )
+
+    st.markdown("#### Day breakdown")
+
+    group_options = {
+        "Airline": "airline",
+        "Destination": "destination",
+        "Departure window": "departure_window",
+    }
+
+    group_label = st.selectbox(
+        "Group flights by",
+        list(group_options),
+        key="explore_day_group",
+    )
+
+    breakdown = get_day_breakdown(
+        connection,
+        group_by=group_options[group_label],
+        **filters,
+    )
+
+    for column in ["cancellation_rate", "long_delay_rate"]:
+        breakdown[column] = breakdown[column].map(format_rate)
+
+    breakdown = breakdown.rename(
+        columns={
+            "category": group_label,
+            "scheduled_flights": "Scheduled flights",
+            "cancelled_flights": "Cancelled flights",
+            "cancellation_rate": "Cancellation rate",
+            "recorded_arrivals": "Recorded arrivals",
+            "long_delays": "30+ minute delays",
+            "long_delay_rate": "30+ minute delay rate",
+        }
+    )
+
+    st.dataframe(breakdown, hide_index=True)
+
+    render_cancellation_reasons(
+        connection,
+        origin,
+        selected_date,
+        destination=destination,
+        airline=airline,
+    )
+
+    st.markdown("#### Individual flights")
+
+    flights = get_day_flights(connection, **filters)
+
+    flight_list = flights[
+        [
+            "airline",
+            "flight_number",
+            "destination",
+            "scheduled_departure_local",
+            "outcome",
+            "cancellation_reason",
+        ]
+    ].rename(
+        columns={
+            "airline": "Airline",
+            "flight_number": "Flight number",
+            "destination": "Destination",
+            "scheduled_departure_local": "Scheduled departure",
+            "outcome": "Outcome",
+            "cancellation_reason": "Cancellation reason",
+        }
+    )
+
+    st.caption(
+        f"{len(flight_list):,} flights, initially sorted by "
+        "scheduled departure time."
+    )
+    st.dataframe(flight_list, hide_index=True)
+
+
+def main():
+    """Open the shared database and display both views with local filters."""
+    st.set_page_config(page_title="Flight Reliability", layout="wide")
+    st.title("2025 Flight Reliability")
 
     with get_connection() as connection:
         origins = [
@@ -204,7 +429,7 @@ def main():
         )
 
         month = st.sidebar.selectbox(
-            "Period",
+            "Timeline period",
             list(range(13)),
             index=1,
             format_func=lambda value: (
@@ -229,6 +454,13 @@ def main():
             origin,
             start_date,
             end_date,
+            destination=destination,
+            airline=airline,
+        )
+
+        render_explore_day(
+            connection,
+            origin,
             destination=destination,
             airline=airline,
         )
