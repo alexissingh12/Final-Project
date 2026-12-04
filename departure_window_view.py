@@ -17,9 +17,7 @@ AIRLINE_NAMES = {
 }
 
 
-def show_departure_window_view(
-    connection, origin=None, destination=None, month=None, airline=None
-):
+def show_departure_window_view(connection, origin=None, destination=None, month=None):
     """Display flight reliability by scheduled departure window.
 
     Input:
@@ -27,7 +25,6 @@ def show_departure_window_view(
         origin: origin airport code, or None for all origins.
         destination: destination airport code, or None for all destinations.
         month: month number (1-12), or None for all months.
-        airline: marketing airline code, or None for all airlines.
 
     Output:
         None. Displays an interactive bar chart and a table
