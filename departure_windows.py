@@ -2,25 +2,28 @@ from database import get_connection
 
 
 def departure_window_reliability(
-	connection, origin, destination, month=None, airline=None 
+    connection, origin=None, destination=None, month=None, airline=None
 ):
-	"""Calculate flight reliability by scheduled departure window.
+    """Calculate flight reliability by scheduled departure window.
 
-	Input: 
-		connection: an open DuckDB connection.
-		origin: origin airport code.
-		destination: destination airport code.
-		month: month number (1-12), or None for all of 2025.
-		airline: marketing airline code, or None for all airlines.
+    Input:
+        connection: an open DuckDB connection.
+        origin: origin airport code or None for all five origin airports.
+        destination: destination airport code, or None for all destinations.
+        month: month number (1-12), or None for all of 2025.
+        airline: marketing airline code, or None for all airlines.
 
-	Output: a DataFrame with scheduled flight counts, cancellation counts, recorded arrival counts, long-delay counts, cancellation rates, and long-delay rates for each matching departure window. 
+    Output:
+        a DataFrame with scheduled flight counts, cancellation counts,
+        recorded arrival counts, long-delay counts, cancellation rates,
+        and long-delay rates for each matching departure window.
 
-	Cancellation rates use all scheduled flights as the denominator.
-	Long-delay rates use flights with recorded arrival delays.
-	Both rates are expressed as percentages.
-	"""
-	return connection.execute(
-		"""
+    Cancellation rates use all scheduled flights as the denominator.
+    Long-delay rates use flights with recorded arrival delays.
+    Both rates are expressed as percentages.
+    """
+    return connection.execute(
+        """
 		SELECT
 			CASE
 				WHEN scheduled_departure_time < 600 THEN 'Overnight'
@@ -47,31 +50,30 @@ def departure_window_reliability(
 			) / NULLIF(COUNT(arrival_delay_minutes), 0)
 				AS long_delay_rate
 		FROM flights 
-		WHERE origin_airport_code = ?
-			AND destination_airport_code = ?
+		WHERE (? IS NULL OR origin_airport_code = ?)
+			AND (? IS NULL OR destination_airport_code = ?)
 			AND (? IS NULL OR MONTH(flight_date) = ?)
 			AND (? IS NULL OR marketing_airline_code = ?)
 		GROUP BY departure_window
 		""",
-		[origin, destination, month, month, airline, airline],
-		).df()
+        [origin, origin, destination, destination, month, month, airline, airline],
+    ).df()
 
 
 def main():
-	"""Print reliability results for DFW to DEN in January.
+    """Print reliability results for DFW to DEN in January.
 
-	Input: none.
-	Output: none. Prints the query results.
-	"""
+    Input: none.
+    Output: none. Prints the query results.
+    """
 
-	connection = get_connection()
+    connection = get_connection()
 
-	print(
-		departure_window_reliability(
-			connection, "DFW", "DEN", 1
-		).to_string(index=False))
-	connection.close()
+    print(
+        departure_window_reliability(connection, "DFW", "DEN", 1).to_string(index=False)
+    )
+    connection.close()
 
 
 if __name__ == "__main__":
-	main()
+    main()
