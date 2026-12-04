@@ -1,5 +1,6 @@
 from datetime import date
 
+import plotly.express as px
 import streamlit as st
 
 from database import get_connection
@@ -101,15 +102,131 @@ def get_origin_summary(connection, origin, start_date, end_date):
         [origin, start_date, end_date],
     ).fetchone()
 
+def get_destination_summary(connection, origin, start_date, end_date):
+    """Get one row per destination served from the origin in the period,
+    with its city, coordinates, scheduled flights, cancellation rate,
+    and 30+ minute arrival delay rate (rates are percents).
+
+    Input: a DuckDB connection, an origin code like "DFW",
+    and the start and end dates of the period.
+    Output: a DataFrame with one row per destination,
+    busiest destinations first.
+    """
+    return connection.execute(
+        """
+        SELECT
+            flights.destination_airport_code AS destination,
+            airports.city,
+            airports.latitude,
+            airports.longitude,
+            COUNT(*) AS scheduled_flights,
+            100.0 * SUM(flights.was_cancelled) / COUNT(*) AS cancellation_rate,
+            CASE
+                WHEN COUNT(flights.arrival_delay_minutes) = 0 THEN NULL
+                ELSE 100.0
+                    * SUM(
+                        CASE WHEN flights.arrival_delay_minutes >= 30
+                        THEN 1 ELSE 0 END
+                    )
+                    / COUNT(flights.arrival_delay_minutes)
+            END AS long_delay_rate
+        FROM flights
+        JOIN airports
+            ON flights.destination_airport_code = airports.airport_code
+        WHERE flights.origin_airport_code = ?
+            AND flights.flight_date >= ?
+            AND flights.flight_date < ?
+        GROUP BY
+            flights.destination_airport_code,
+            airports.city,
+            airports.latitude,
+            airports.longitude
+        ORDER BY scheduled_flights DESC
+        """,
+        [origin, start_date, end_date],
+    ).df()
+
+def make_destination_map(destination_table, average_delay_rate):
+    """Draw a U.S. map with one dot per destination. Bigger dots mean
+    more scheduled flights, and redder dots mean a higher 30+ minute
+    delay rate.
+
+    Input: the DataFrame from get_destination_summary and the origin's
+    overall 30+ minute delay rate. The color scale runs from 10 points
+    below that rate (green) to 10 points above it (red).
+    Output: a Plotly figure.
+    """
+
+    lowest_color = max(average_delay_rate - 10, 0)
+    highest_color = average_delay_rate + 10
+
+    figure = px.scatter_geo(
+        destination_table,
+        lat="latitude",
+        lon="longitude",
+        size="scheduled_flights",
+        color="long_delay_rate",
+        hover_name="city",
+        hover_data={
+            "destination": True,
+            "scheduled_flights": ":,",
+            "cancellation_rate": ":.1f",
+            "long_delay_rate": ":.1f",
+            "latitude": False,
+            "longitude": False,
+        },
+        labels={
+            "destination": "Airport",
+            "scheduled_flights": "Scheduled flights",
+            "cancellation_rate": "Cancellation rate (%)",
+            "long_delay_rate": "30+ min delay rate (%)",
+        },
+        scope="usa",
+        color_continuous_scale=["#16a34a", "#f59e0b", "#dc2626"],
+        size_max=25,
+        range_color=[lowest_color, highest_color],
+        height=420,
+    )
+    figure.update_traces(marker_line_color="white", marker_line_width=0.8)
+    figure.update_geos(
+        showland=True,
+        landcolor="#ffffff",
+        subunitcolor="#94a3b8",
+        subunitwidth=0.8,
+        countrycolor="#94a3b8",
+        countrywidth=0.8,
+        coastlinecolor="#94a3b8",
+        showlakes=False,
+    )
+    
+    figure.update_layout(
+        margin={"l": 0, "r": 0, "t": 0, "b": 0},
+        paper_bgcolor="rgba(0, 0, 0, 0)",
+        geo_bgcolor="rgba(0, 0, 0, 0)",
+        coloraxis_colorbar={
+            "title": "30+ min<br>delays",
+            "ticksuffix": "%",
+            "len": 0.6,
+            "thickness": 12,
+        },
+    )
+    return figure
+
+
 
 def main():
-    """Show the app's header, the origin and period filters,
-    and summary cards for the chosen origin and period.
+    """Show the app's header, then the filters and summary cards on the
+    left and the destination map on the right, for the chosen origin
+    and period.
 
     Input: none.
     Output: none. Draws the page in Streamlit.
     """
-    
+    st.set_page_config(
+        page_title="Flight Reliability Check",
+        layout="wide",
+    )
+
     st.markdown("### Will your flight take off on time?")
     st.caption(
         "**Flight Reliability Check** · Before you book, see how flights "
@@ -117,17 +234,18 @@ def main():
         "they were canceled, how often they arrived 30+ minutes late, "
         "and which routes ran smoothly."
     )
-    
 
-    with st.container(border=True):
-        origin_column, period_column = st.columns(2)
-        origin = origin_column.selectbox(
-            "Origin airport",
-            list(ORIGINS),
-            index=1,
-            format_func=format_origin,
-        )
-        period = period_column.selectbox("Period", PERIODS, index=1)
+    left_side, right_side = st.columns([1, 2])
+
+    with left_side:
+        with st.container(border=True):
+            origin = st.selectbox(
+                "Origin airport",
+                list(ORIGINS),
+                index=1,
+                format_func=format_origin,
+            )
+            period = st.selectbox("Period", PERIODS, index=1)
 
     start_date, end_date = get_period_dates(period)
 
@@ -135,35 +253,54 @@ def main():
     scheduled_flights, destinations, cancellation_rate, long_delay_rate = (
         get_origin_summary(connection, origin, start_date, end_date)
     )
+    destination_table = get_destination_summary(
+        connection, origin, start_date, end_date
+    )
+    connection.close()
 
-    flights_card, destinations_card, cancel_card, delay_card = st.columns(4)
-    flights_card.metric(
-        "Scheduled flights",
-        f"{scheduled_flights:,}",
-        help="All scheduled flights, including canceled ones.",
-        border=True,
-    )
-    destinations_card.metric(
-        "Destinations",
-        destinations,
-        help="Airports with at least one nonstop flight from this origin.",
-        border=True,
-    )
-    cancel_card.metric(
-        "Cancellation rate",
-        format_rate(cancellation_rate),
-        help="Canceled flights ÷ all scheduled flights.",
-        border=True,
-    )
-    delay_card.metric(
-        "30+ min delay rate",
-        format_rate(long_delay_rate),
-        help=(
-            "Flights arriving 30+ minutes late ÷ flights "
-            "with a recorded arrival delay."
-        ),
-        border=True,
-    )
+    with left_side:
+        flights_card, destinations_card = st.columns(2)
+        flights_card.metric(
+            "Scheduled flights",
+            f"{scheduled_flights:,}",
+            help="All scheduled flights, including canceled ones.",
+            border=True,
+        )
+        destinations_card.metric(
+            "Destinations",
+            destinations,
+            help="Airports with at least one nonstop flight from this origin.",
+            border=True,
+        )
+
+        cancel_card, delay_card = st.columns(2)
+        cancel_card.metric(
+            "Cancellation rate",
+            format_rate(cancellation_rate),
+            help="Canceled flights ÷ all scheduled flights.",
+            border=True,
+        )
+        delay_card.metric(
+            "30+ min delays",
+            format_rate(long_delay_rate),
+            help=(
+                "Flights arriving 30+ minutes late ÷ flights "
+                "with a recorded arrival delay."
+            ),
+            border=True,
+        )
+
+    with right_side:
+        st.markdown(f"#### Where can you fly from {ORIGINS[origin]}?")
+        st.caption(
+            "Bigger dots mean more flights. Green routes had fewer "
+            "30+ minute delays than this airport's average, and red "
+            "routes had more. Hover over a dot for details."
+        )
+        with st.container(border=True):
+            st.plotly_chart(
+                make_destination_map(destination_table, long_delay_rate)
+            )
 
     st.caption("Data Source: Bureau of Transportation Statistics.")
 
