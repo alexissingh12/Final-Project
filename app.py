@@ -382,28 +382,16 @@ def main():
         ]
     )
     with time_tab:
-        airline_codes = get_route_airlines(
-            connection, origin, destination, start_date, end_date
-        )
-        airline_choice = st.selectbox(
-            "Airline",
-            ["All airlines"] + airline_codes,
-            key="time_of_day_airline",
-            format_func=format_airline,
-        )
-        if airline_choice == "All airlines":
-            airline = None
-        else:
-            airline = airline_choice
-
         show_departure_window_view(
             connection,
             origin,
             destination,
             get_period_month(period),
-            airline,
         )
     with timeline_tab:
+        airline_codes = get_route_airlines(
+            connection, origin, destination, start_date, end_date
+        )
         timeline_airline_choice = st.selectbox(
             "Airline",
             ["All airlines"] + airline_codes,
