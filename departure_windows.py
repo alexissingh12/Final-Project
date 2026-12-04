@@ -1,6 +1,3 @@
-from database import get_connection
-
-
 def departure_window_reliability(
     connection, origin=None, destination=None, month=None, airline=None
 ):
@@ -73,7 +70,3 @@ def main():
         departure_window_reliability(connection, "DFW", "DEN", 1).to_string(index=False)
     )
     connection.close()
-
-
-if __name__ == "__main__":
-    main()
