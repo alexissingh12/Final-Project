@@ -4,7 +4,6 @@ import plotly.express as px
 import streamlit as st
 
 from airline_reliability import airline_reliability
-from database import get_connection
 
 AIRLINE_NAMES = {
     "AA": "American Airlines",
@@ -62,10 +61,12 @@ def display_airline_reliability(connection):
     month = st.selectbox(
         "Month",
         [None] + list(range(1, 13)),
-        format_func=lambda number: month_name[number] if number else "Full year",
+        format_func=lambda number: (
+            month_name[number] if number is not None else "All of 2025"
+        ),
         key="airline_reliability_month",
     )
-
+    
     rate_columns = {
         "Cancellation rate": "cancellation_rate",
         "30+ minute arrival delay rate": "late_30_plus_rate",
@@ -173,7 +174,3 @@ def display_airline_reliability(connection):
         hide_index=True,
     )
 
-
-if __name__ == "__main__":
-    with get_connection() as connection:
-        display_airline_reliability(connection)
