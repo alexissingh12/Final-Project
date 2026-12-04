@@ -4,40 +4,28 @@ import plotly.express as px
 import streamlit as st
 
 from airline_reliability import airline_reliability
-
-AIRLINE_NAMES = {
-    "AA": "American Airlines",
-    "DL": "Delta Air Lines",
-    "UA": "United Airlines",
-    "WN": "Southwest Airlines",
-    "B6": "JetBlue",
-    "F9": "Frontier Airlines",
-    "AS": "Alaska Airlines",
-    "NK": "Spirit Airlines",
-    "HA": "Hawaiian Airlines",
-    "G4": "Allegiant Air",
-}
+from display_labels import AIRLINE_LABELS
 
 
-def display_airline_reliability(connection):
+def display_airline_reliability(connection, airport_labels):
     """Show airline reliability filters, a rate chart, and a table.
     Input: DuckDB connection
     Output: displays in Streamlit
     """
-    st.subheader("Airline reliability")
+    st.subheader("Airline Reliability")
 
-    origins = connection.execute(
-        """
+    origins = connection.execute("""
         SELECT DISTINCT origin_airport_code
         FROM flights
         ORDER BY origin_airport_code
-        """
-    ).fetchall()
+        """).fetchall()
 
     origin = st.selectbox(
         "Origin",
         [None] + [row[0] for row in origins],
-        format_func=lambda code: code or "All origins",
+        format_func=lambda code: (
+            airport_labels.get(code, code) if code else "All origins"
+        ),
         key="airline_reliability_origin",
     )
 
@@ -54,7 +42,9 @@ def display_airline_reliability(connection):
     destination = st.selectbox(
         "Destination",
         [None] + [row[0] for row in destinations],
-        format_func=lambda code: code or "All destinations",
+        format_func=lambda code: (
+            airport_labels.get(code, code) if code else "All destinations"
+        ),
         key=f"airline_reliability_destination_{origin}",
     )
 
@@ -66,10 +56,10 @@ def display_airline_reliability(connection):
         ),
         key="airline_reliability_month",
     )
-    
+
     rate_columns = {
-        "Cancellation rate": "cancellation_rate",
-        "30+ minute arrival delay rate": "late_30_plus_rate",
+        "Cancellation Rate": "cancellation_rate",
+        "30+ Minute Arrival Delay Rate": "late_30_plus_rate",
     }
     metric = st.selectbox(
         "Compare by", list(rate_columns), key="airline_reliability_metric"
@@ -94,10 +84,8 @@ def display_airline_reliability(connection):
         st.info("No flights match these filters.")
         return
 
-    results["airline"] = results["airline"].replace(AIRLINE_NAMES)
-    results = results.sort_values(
-        rate_column, ascending=False, na_position="last"
-    )
+    results["airline"] = results["airline"].replace(AIRLINE_LABELS)
+    results = results.sort_values(rate_column, ascending=False, na_position="last")
     chart_data = results.dropna(subset=[rate_column])
 
     if chart_data.empty:
@@ -107,6 +95,11 @@ def display_airline_reliability(connection):
             "scheduled_flights"
             if rate_column == "cancellation_rate"
             else "punctuality_arrivals"
+        )
+        denominator_label = (
+            "Scheduled Flights"
+            if denominator == "scheduled_flights"
+            else "Recorded Arrivals"
         )
         chart = px.bar(
             chart_data,
@@ -122,14 +115,17 @@ def display_airline_reliability(connection):
             categoryarray=chart_data["airline"].tolist(),
             autorange="reversed",
         )
-        chart.update_xaxes(tickformat=".0%", rangemode="tozero")
+        chart.update_xaxes(tickformat=".1%", rangemode="tozero")
         chart.update_traces(
             texttemplate="%{x:.1%}",
             textposition="outside",
             cliponaxis=False,
             hovertemplate=(
-                "%{y}<br>Rate: %{x:.1%}<br>"
-                "Flights used: %{customdata[0]:,d}<extra></extra>"
+                "%{y}<br>"
+                + metric
+                + ": %{x:.1%}<br>"
+                + denominator_label
+                + ": %{customdata[0]:,d}<extra></extra>"
             ),
         )
         st.plotly_chart(chart)
@@ -148,10 +144,10 @@ def display_airline_reliability(connection):
     ].rename(
         columns={
             "airline": "Airline",
-            "scheduled_flights": "Scheduled flights",
+            "scheduled_flights": "Scheduled Flights",
             "cancellations": "Cancellations",
-            "cancellation_rate": "Cancellation rate",
-            "punctuality_arrivals": "Recorded arrivals",
+            "cancellation_rate": "Cancellation Rate",
+            "punctuality_arrivals": "Recorded Arrivals",
             "on_time_rate": "On time or early",
             "late_under_30_rate": "Late by under 30 min",
             "late_30_plus_rate": "Late by 30+ min",
@@ -161,10 +157,10 @@ def display_airline_reliability(connection):
     st.dataframe(
         table.style.format(
             {
-                "Scheduled flights": "{:,}",
+                "Scheduled Flights": "{:,}",
                 "Cancellations": "{:,}",
-                "Cancellation rate": "{:.1%}",
-                "Recorded arrivals": "{:,}",
+                "Cancellation Rate": "{:.1%}",
+                "Recorded Arrivals": "{:,}",
                 "On time or early": "{:.1%}",
                 "Late by under 30 min": "{:.1%}",
                 "Late by 30+ min": "{:.1%}",
@@ -173,4 +169,3 @@ def display_airline_reliability(connection):
         ),
         hide_index=True,
     )
-

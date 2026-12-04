@@ -55,18 +55,3 @@ def departure_window_reliability(
 		""",
         [origin, origin, destination, destination, month, month, airline, airline],
     ).df()
-
-
-def main():
-    """Print reliability results for DFW to DEN in January.
-
-    Input: none.
-    Output: none. Prints the query results.
-    """
-
-    connection = get_connection()
-
-    print(
-        departure_window_reliability(connection, "DFW", "DEN", 1).to_string(index=False)
-    )
-    connection.close()

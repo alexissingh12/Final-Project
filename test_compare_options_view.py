@@ -31,13 +31,13 @@ class TestDepartureWindow(unittest.TestCase):
     def test_shared_time_boundaries(self):
         """Check the four departure windows at their boundaries."""
         cases = [
-            (time(5, 59), "Overnight"),
-            (time(6, 0), "Morning"),
-            (time(11, 59), "Morning"),
-            (time(12, 0), "Afternoon"),
-            (time(17, 59), "Afternoon"),
-            (time(18, 0), "Evening"),
-            (time(23, 59), "Evening"),
+            (time(5, 59), "Overnight (before 6 a.m.)"),
+            (time(6, 0), "Morning (6 a.m.–noon)"),
+            (time(11, 59), "Morning (6 a.m.–noon)"),
+            (time(12, 0), "Afternoon (noon–6 p.m.)"),
+            (time(17, 59), "Afternoon (noon–6 p.m.)"),
+            (time(18, 0), "Evening (6 p.m. onward)"),
+            (time(23, 59), "Evening (6 p.m. onward)"),
         ]
 
         for selected_time, expected_window in cases:

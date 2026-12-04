@@ -114,12 +114,7 @@ def get_day_summary(
     airline=None,
 ):
     """Take an origin, date, and optional filters; return one summary row."""
-    query = (
-        DAY_FLIGHTS
-        + "SELECT "
-        + DAY_COUNTS
-        + "FROM selected_flights;"
-    )
+    query = DAY_FLIGHTS + "SELECT " + DAY_COUNTS + "FROM selected_flights;"
 
     parameters = _day_parameters(
         origin,
@@ -150,9 +145,7 @@ def get_day_breakdown(
     }
 
     if group_by not in group_columns:
-        raise ValueError(
-            "group_by must be airline, destination, or departure_window."
-        )
+        raise ValueError("group_by must be airline, destination, or departure_window.")
 
     column = group_columns[group_by]
 

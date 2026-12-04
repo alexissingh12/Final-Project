@@ -1,20 +1,7 @@
 from datetime import date, time
+from display_labels import AIRLINE_LABELS
 
 import streamlit as st
-
-
-AIRLINE_NAMES = {
-    "AA": "American Airlines",
-    "AS": "Alaska Airlines",
-    "B6": "JetBlue",
-    "DL": "Delta Air Lines",
-    "F9": "Frontier Airlines",
-    "G4": "Allegiant Air",
-    "HA": "Hawaiian Airlines",
-    "NK": "Spirit Airlines",
-    "UA": "United Airlines",
-    "WN": "Southwest Airlines",
-}
 
 
 def airline_label(airline_code):
@@ -23,8 +10,8 @@ def airline_label(airline_code):
     Input: a marketing airline code.
     Output: the full airline name followed by its code.
     """
-    airline_name = AIRLINE_NAMES.get(airline_code, airline_code)
-    return f"{airline_name} ({airline_code})"
+    return AIRLINE_LABELS.get(airline_code, airline_code)
+
 
 def departure_window(selected_time):
     """Return the shared departure-window name for a selected time.
@@ -33,30 +20,36 @@ def departure_window(selected_time):
     Output: Overnight, Morning, Afternoon, or Evening.
     """
     if selected_time.hour < 6:
-        return "Overnight"
+        return "Overnight (before 6 a.m.)"
     if selected_time.hour < 12:
-        return "Morning"
+        return "Morning (6 a.m.–noon)"
     if selected_time.hour < 18:
-        return "Afternoon"
-    return "Evening"
+        return "Afternoon (noon–6 p.m.)"
+    return "Evening (6 p.m. onward)"
 
 
-def render_compare_options(connection, get_summary, origin, destination):
+def render_compare_options(
+    connection, get_summary, origin, destination, airport_labels=None
+):
     """Show the form and results for comparing proposed flight options.
 
     Input: a DuckDB connection, a summary function, and the selected
     origin and destination airport codes.
     Output: renders the comparison form and results in Streamlit.
     """
-    st.subheader("Compare flight options")
+    st.subheader("Compare Your Flight Options")
 
     if destination is None:
-        st.info("Choose a destination above to compare options.")
+        st.info("Choose your destination above to compare options.")
         return
 
+    labels = airport_labels or {}
+    origin_label = labels.get(origin, origin)
+    destination_label = labels.get(destination, destination)
+
     st.write(
-        f"Compare historical performance for {origin} → {destination}. "
-        "Results use comparable flights from 2025."
+        f"Compare historical performance for {origin_label} → {destination_label}. "
+        "Each option uses 2025 flights from the same route and airline in the same month and departure window as the provided flight."
     )
 
     airline_codes = [
@@ -77,11 +70,13 @@ def render_compare_options(connection, get_summary, origin, destination):
         st.info("No airlines have scheduled flights on this route in our data.")
         return
 
-    option_count = st.selectbox("Number of options", [1, 2, 3])
-
+    option_count = st.selectbox(
+        "Number of flight options you'd like to compare:", [1, 2, 3]
+    )
+    today = date.today()
     with st.form("compare_options_form"):
         st.caption(
-            "For each option, enter the airline, proposed date, "
+            "For your flight option(s), select the airline, scheduled date, "
             "and scheduled departure time."
         )
         options = []
@@ -90,20 +85,22 @@ def render_compare_options(connection, get_summary, origin, destination):
             st.markdown(f"#### Option {index + 1}")
 
             airline_code = st.selectbox(
-                "Marketing airline",
+                "Select an airline:",
                 airline_codes,
-		format_func=airline_label,
+                format_func=airline_label,
                 key=f"airline_{index}",
             )
             proposed_date = st.date_input(
-                "Proposed date",
-                value=date.today(),
+                "Scheduled date:",
+                value=today,
+                min_value=today,
                 key=f"date_{index}",
             )
             departure_time_input = st.time_input(
-                "Scheduled departure time",
+                "Scheduled departure time:",
                 value=time(15, 0),
                 key=f"time_{index}",
+                format="12h",
             )
 
             options.append(
@@ -120,8 +117,9 @@ def render_compare_options(connection, get_summary, origin, destination):
         return
 
     st.caption(
-        "Based on comparable 2025 flights. The proposed date selects "
-        "the historical month; the departure time selects its window."
+        "Results use 2025 flights on the same route and airline. "
+        "The chosen date determines the month, and the chosen "
+        "departure time determines the departure window."
     )
 
     result_columns = st.columns(option_count)
@@ -145,9 +143,7 @@ def render_compare_options(connection, get_summary, origin, destination):
         )
 
         with column:
-            st.markdown(
-                f"#### Option {index}: {airline_label(option['airline_code'])}"
-            )
+            st.markdown(f"#### Option {index}: {airline_label(option['airline_code'])}")
             st.caption(
                 f"{option['proposed_date'].strftime('%B')} · "
                 f"{departure_window(departure_time_input)}"
@@ -169,12 +165,12 @@ def render_compare_options(connection, get_summary, origin, destination):
             else:
                 delay_display = f"{delay_rate:.1%}"
 
-            st.metric("Cancellation rate", cancellation_display)
+            st.metric("Cancellation Rate", cancellation_display)
             st.caption(
                 f"{result['cancellations']} of "
                 f"{result['scheduled_flights']} scheduled flights canceled."
             )
-            st.metric("30+ minute arrival-delay rate", delay_display)
+            st.metric("30+ Minute Arrival Delay Rate", delay_display)
             st.caption(
                 f"{result['long_delays']} of "
                 f"{result['recorded_arrivals']} recorded arrivals "
