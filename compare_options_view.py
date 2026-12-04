@@ -4,38 +4,37 @@ import streamlit as st
 
 
 def departure_window(selected_time):
-    """Return the shared departure window for a selected local time."""
+    """Return the shared departure-window name for a selected time.
+
+    Input: a datetime.time value.
+    Output: Overnight, Morning, Afternoon, or Evening.
+    """
     if selected_time.hour < 6:
-        return "before 6 a.m."
+        return "Overnight"
     if selected_time.hour < 12:
-        return "6 a.m. to before noon"
+        return "Morning"
     if selected_time.hour < 18:
-        return "noon to before 6 p.m."
-    return "6 p.m. onward"
+        return "Afternoon"
+    return "Evening"
 
 
-def render_compare_options(connection, get_summary):
-    """Show a form for comparing one to three proposed flight options.
+def render_compare_options(connection, get_summary, origin, destination):
+    """Show the form and results for comparing proposed flight options.
 
-    Inputs: a DuckDB connection and the Issue A summary function.
+    Input: a DuckDB connection, a summary function, and the selected
+    origin and destination airport codes.
     Output: renders the comparison form and results in Streamlit.
     """
     st.subheader("Compare flight options")
+
+    if destination is None:
+        st.info("Choose a destination above to compare options.")
+        return
+
     st.write(
-        "Compare historical performance for flights on the same route. "
+        f"Compare historical performance for {origin} → {destination}. "
         "Results use comparable flights from 2025."
     )
-
-    origin_codes = [
-        row[0]
-        for row in connection.execute(
-            """
-            SELECT DISTINCT origin_airport_code
-            FROM flights
-            ORDER BY origin_airport_code
-            """
-        ).fetchall()
-    ]
 
     airline_codes = [
         row[0]
@@ -43,35 +42,18 @@ def render_compare_options(connection, get_summary):
             """
             SELECT DISTINCT marketing_airline_code
             FROM flights
-            ORDER BY marketing_airline_code
-            """
-        ).fetchall()
-    ]
-
-    if not origin_codes or not airline_codes:
-        st.info("No flight data is available.")
-        return
-
-    origin_code = st.selectbox("Origin", origin_codes)
-
-    destination_codes = [
-        row[0]
-        for row in connection.execute(
-            """
-            SELECT DISTINCT destination_airport_code
-            FROM flights
             WHERE origin_airport_code = ?
-            ORDER BY destination_airport_code
+                AND destination_airport_code = ?
+            ORDER BY marketing_airline_code
             """,
-            [origin_code],
+            [origin, destination],
         ).fetchall()
     ]
 
-    if not destination_codes:
-        st.info("No destinations are available for this origin.")
+    if not airline_codes:
+        st.info("No airlines have scheduled flights on this route in our data.")
         return
 
-    destination_code = st.selectbox("Destination", destination_codes)
     option_count = st.selectbox("Number of options", [1, 2, 3])
 
     with st.form("compare_options_form"):
@@ -79,7 +61,6 @@ def render_compare_options(connection, get_summary):
             "For each option, enter the airline, proposed date, "
             "and scheduled departure time."
         )
-
         options = []
 
         for index in range(option_count):
@@ -132,8 +113,8 @@ def render_compare_options(connection, get_summary):
 
         result = get_summary(
             connection,
-            origin_code,
-            destination_code,
+            origin,
+            destination,
             option["airline_code"],
             option["proposed_date"],
             departure_time_hhmm,
@@ -169,7 +150,6 @@ def render_compare_options(connection, get_summary):
                 f"{result['cancellations']} of "
                 f"{result['scheduled_flights']} scheduled flights canceled."
             )
-
             st.metric("30+ minute arrival-delay rate", delay_display)
             st.caption(
                 f"{result['long_delays']} of "
