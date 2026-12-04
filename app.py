@@ -4,6 +4,7 @@ import plotly.express as px
 import streamlit as st
 
 from database import get_connection
+from departure_window_view import show_departure_window_view
 
 ORIGINS = {
     "ATL": "Atlanta",
@@ -49,6 +50,18 @@ def get_period_dates(period):
         end_date = date(2025, month + 1, 1)
 
     return start_date, end_date
+
+
+def get_period_month(period):
+    """Turn the period choice into a month number, for views that
+    filter by month instead of by start and end dates.
+
+    Input: "All of 2025" or a month name, like "January".
+    Output: None for "All of 2025", otherwise a number from 1 to 12.
+    """
+    if period == "All of 2025":
+        return None
+    return MONTHS.index(period) + 1
 
 
 def format_origin(code):
@@ -141,10 +154,38 @@ def get_destination_summary(connection, origin, start_date, end_date):
             airports.city,
             airports.latitude,
             airports.longitude
-        ORDER BY scheduled_flights DESC
+        ORDER BY scheduled_flights DESC, destination
         """,
         [origin, start_date, end_date],
     ).df()
+
+
+def get_route_airlines(connection, origin, destination, start_date, end_date):
+    """Get the airlines that flew from the origin in the period, on the
+    chosen destination if there is one.
+
+    Input: a DuckDB connection, an origin code like "DFW", a destination
+    code like "DEN" or None for all destinations, and the start and end
+    dates of the period.
+    Output: a list of marketing airline codes, like ["AA", "DL"].
+    """
+    rows = connection.execute(
+        """
+        SELECT DISTINCT marketing_airline_code
+        FROM flights
+        WHERE origin_airport_code = ?
+            AND (? IS NULL OR destination_airport_code = ?)
+            AND flight_date >= ?
+            AND flight_date < ?
+        ORDER BY marketing_airline_code
+        """,
+        [origin, destination, destination, start_date, end_date],
+    ).fetchall()
+
+    airline_codes = []
+    for row in rows:
+        airline_codes.append(row[0])
+    return airline_codes
 
 
 def make_destination_map(destination_table, average_delay_rate):
@@ -157,7 +198,6 @@ def make_destination_map(destination_table, average_delay_rate):
     rate, up to 10 points on each side, or 0% to 30% if it's missing.
     Output: a Plotly figure.
     """
-
     if average_delay_rate is None or average_delay_rate == 0:
         lowest_color = 0
         highest_color = 30
@@ -261,7 +301,6 @@ def main():
     destination_table = get_destination_summary(
         connection, origin, start_date, end_date
     )
-    connection.close()
 
     with left_side:
         flights_card, destinations_card = st.columns(2)
@@ -341,7 +380,26 @@ def main():
         ]
     )
     with time_tab:
-        st.info("Time-of-day view coming soon.")
+        airline_codes = get_route_airlines(
+            connection, origin, destination, start_date, end_date
+        )
+        airline_choice = st.selectbox(
+            "Airline",
+            ["All airlines"] + airline_codes,
+            key="time_of_day_airline",
+        )
+        if airline_choice == "All airlines":
+            airline = None
+        else:
+            airline = airline_choice
+
+        show_departure_window_view(
+            connection,
+            origin,
+            destination,
+            get_period_month(period),
+            airline,
+        )
     with timeline_tab:
         st.info("Timeline and Explore a Day coming soon.")
     with compare_tab:
