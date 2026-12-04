@@ -319,6 +319,23 @@ def main():
         format_func=destination_labels.get,
     )
 
+    time_tab, timeline_tab, compare_tab, airline_tab = st.tabs(
+        [
+            "Time of day",
+            "Timeline & Explore a Day",
+            "Compare options",
+            "Airline reliability",
+        ]
+    )
+    with time_tab:
+        st.info("Time-of-day view coming soon.")
+    with timeline_tab:
+        st.info("Timeline and Explore a Day coming soon.")
+    with compare_tab:
+        st.info("Compare flight options coming soon.")
+    with airline_tab:
+        st.info("Airline reliability table coming soon.")
+
     connection.close()
 
 
