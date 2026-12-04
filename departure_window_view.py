@@ -156,7 +156,7 @@ def main():
 	)
 
 	if airline == "All Airlines":
-		arline = None
+		airline = None
 
 
 	show_departure_window_view(
