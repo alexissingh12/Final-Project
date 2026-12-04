@@ -3,6 +3,7 @@ from datetime import date
 import plotly.express as px
 import streamlit as st
 
+from airline_reliability_interactive_element import display_airline_reliability
 from database import get_connection
 from departure_window_view import show_departure_window_view
 
@@ -186,7 +187,6 @@ def get_route_airlines(connection, origin, destination, start_date, end_date):
     for row in rows:
         airline_codes.append(row[0])
     return airline_codes
-
 
 def make_destination_map(destination_table, average_delay_rate):
     """Draw a U.S. map with one dot per destination. Bigger dots mean
@@ -405,7 +405,7 @@ def main():
     with compare_tab:
         st.info("Compare flight options coming soon.")
     with airline_tab:
-        st.info("Airline reliability table coming soon.")
+        display_airline_reliability(connection)
 
     connection.close()
 
