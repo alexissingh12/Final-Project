@@ -5,11 +5,9 @@ import requests
 
 from database import DATABASE_PATH
 
-
 FLIGHTS_CSV = Path("data/clean/flights_2025.csv")
 AIRPORTS_URL = "https://davidmegginson.github.io/ourairports-data/airports.csv"
 AIRPORTS_CSV = Path("data/raw/airports.csv")
-
 
 
 def load_flights(connection):
@@ -83,7 +81,7 @@ def load_airports(connection):
     """
     # OurAirports lists Palm Beach International (ident KPBI) under the
     # code DJT, but the BTS flight data uses PBI, so we use PBI for it.
-    
+
     connection.execute(
         """
         CREATE OR REPLACE TABLE airports AS
@@ -108,6 +106,7 @@ def load_airports(connection):
         [str(AIRPORTS_CSV)],
     )
 
+
 def check_database(connection):
     """Print checks that the database matches what the team expects:
     1,344,586 flights, 5 origin airports, 12 months, no duplicate
@@ -116,9 +115,7 @@ def check_database(connection):
     Input: an open DuckDB connection.
     Output: none. Prints the result of each check.
     """
-    flight_count = connection.execute(
-        "SELECT COUNT(*) FROM flights"
-    ).fetchone()[0]
+    flight_count = connection.execute("SELECT COUNT(*) FROM flights").fetchone()[0]
     print(f"Flights: {flight_count:,} (expected 1,344,586)")
 
     origin_count = connection.execute(
@@ -136,26 +133,22 @@ def check_database(connection):
     ).fetchone()[0]
     print(f"Duplicate airport codes: {duplicate_count} (expected 0)")
 
-    joined_count = connection.execute(
-        """
+    joined_count = connection.execute("""
         SELECT COUNT(*)
         FROM flights
         LEFT JOIN airports
             ON flights.destination_airport_code = airports.airport_code
-        """
-    ).fetchone()[0]
+        """).fetchone()[0]
     print(f"Flights after joining airports: {joined_count:,} (expected 1,344,586)")
 
-    missing = connection.execute(
-        """
+    missing = connection.execute("""
         SELECT DISTINCT destination_airport_code
         FROM flights
         WHERE destination_airport_code NOT IN (
             SELECT airport_code FROM airports
         )
         ORDER BY destination_airport_code
-        """
-    ).fetchall()
+        """).fetchall()
     print(f"Destinations missing coordinates: {len(missing)}")
     for row in missing:
         print(f"  {row[0]}")

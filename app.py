@@ -5,7 +5,6 @@ import streamlit as st
 
 from database import get_connection
 
-
 ORIGINS = {
     "ATL": "Atlanta",
     "DFW": "Dallas/Fort Worth",
@@ -102,6 +101,7 @@ def get_origin_summary(connection, origin, start_date, end_date):
         [origin, start_date, end_date],
     ).fetchone()
 
+
 def get_destination_summary(connection, origin, start_date, end_date):
     """Get one row per destination served from the origin in the period,
     with its city, coordinates, scheduled flights, cancellation rate,
@@ -146,19 +146,25 @@ def get_destination_summary(connection, origin, start_date, end_date):
         [origin, start_date, end_date],
     ).df()
 
+
 def make_destination_map(destination_table, average_delay_rate):
     """Draw a U.S. map with one dot per destination. Bigger dots mean
     more scheduled flights, and redder dots mean a higher 30+ minute
     delay rate.
 
     Input: the DataFrame from get_destination_summary and the origin's
-    overall 30+ minute delay rate. The color scale runs from 10 points
-    below that rate (green) to 10 points above it (red).
+    overall 30+ minute delay rate. The color scale is centered on that
+    rate, up to 10 points on each side, or 0% to 30% if it's missing.
     Output: a Plotly figure.
     """
 
-    lowest_color = max(average_delay_rate - 10, 0)
-    highest_color = average_delay_rate + 10
+    if average_delay_rate is None or average_delay_rate == 0:
+        lowest_color = 0
+        highest_color = 30
+    else:
+        spread = min(average_delay_rate, 10)
+        lowest_color = average_delay_rate - spread
+        highest_color = average_delay_rate + spread
 
     figure = px.scatter_geo(
         destination_table,
@@ -198,7 +204,7 @@ def make_destination_map(destination_table, average_delay_rate):
         coastlinecolor="#94a3b8",
         showlakes=False,
     )
-    
+
     figure.update_layout(
         margin={"l": 0, "r": 0, "t": 0, "b": 0},
         paper_bgcolor="rgba(0, 0, 0, 0)",
@@ -211,7 +217,6 @@ def make_destination_map(destination_table, average_delay_rate):
         },
     )
     return figure
-
 
 
 def main():
@@ -227,7 +232,7 @@ def main():
         layout="wide",
     )
 
-    st.markdown("### Will your flight take off on time?")
+    st.markdown("### How reliable is your flight?")
     st.caption(
         "**Flight Reliability Check** · Before you book, see how flights "
         "from five of the busiest U.S. hubs performed in 2025: how often "
@@ -290,17 +295,25 @@ def main():
             border=True,
         )
 
+    mapped_destinations = destination_table.dropna(subset=["long_delay_rate"])
+    unmapped_count = len(destination_table) - len(mapped_destinations)
+
     with right_side:
         st.markdown(f"#### Where can you fly from {ORIGINS[origin]}?")
         st.caption(
-            "Bigger dots mean more flights. Green routes had fewer "
-            "30+ minute delays than this airport's average, and red "
-            "routes had more. Hover over a dot for details."
+            "Bigger dots mean more flights. Colors compare each route to "
+            f"{ORIGINS[origin]}'s average 30+ minute delay rate for this "
+            "period: green had fewer delays, red had more. "
+            "Hover over a dot for details."
         )
         with st.container(border=True):
-            st.plotly_chart(
-                make_destination_map(destination_table, long_delay_rate)
+            st.plotly_chart(make_destination_map(mapped_destinations, long_delay_rate))
+        if unmapped_count > 0:
+            st.caption(
+                f"{unmapped_count} destination(s) had no recorded arrivals "
+                "in this period, so they aren't shown on the map."
             )
+
         st.caption("Data Source: Bureau of Transportation Statistics.")
 
     st.markdown("#### Look closer at one route")
