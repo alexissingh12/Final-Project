@@ -6,6 +6,7 @@ import streamlit as st
 from airline_reliability_interactive_element import display_airline_reliability
 from database import get_connection
 from departure_window_view import show_departure_window_view
+from timeline_view import format_airline, render_explore_day, render_timeline
 
 ORIGINS = {
     "ATL": "Atlanta",
@@ -187,6 +188,7 @@ def get_route_airlines(connection, origin, destination, start_date, end_date):
     for row in rows:
         airline_codes.append(row[0])
     return airline_codes
+
 
 def make_destination_map(destination_table, average_delay_rate):
     """Draw a U.S. map with one dot per destination. Bigger dots mean
@@ -387,6 +389,7 @@ def main():
             "Airline",
             ["All airlines"] + airline_codes,
             key="time_of_day_airline",
+            format_func=format_airline,
         )
         if airline_choice == "All airlines":
             airline = None
@@ -401,7 +404,32 @@ def main():
             airline,
         )
     with timeline_tab:
-        st.info("Timeline and Explore a Day coming soon.")
+        timeline_airline_choice = st.selectbox(
+            "Airline",
+            ["All airlines"] + airline_codes,
+            key="timeline_airline",
+            format_func=format_airline,
+        )
+        if timeline_airline_choice == "All airlines":
+            timeline_airline = None
+        else:
+            timeline_airline = timeline_airline_choice
+
+        render_timeline(
+            connection,
+            origin,
+            start_date,
+            end_date,
+            destination=destination,
+            airline=timeline_airline,
+        )
+        st.divider()
+        render_explore_day(
+            connection,
+            origin,
+            destination=destination,
+            airline=timeline_airline,
+        )
     with compare_tab:
         st.info("Compare flight options coming soon.")
     with airline_tab:
