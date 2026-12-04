@@ -4,6 +4,8 @@ import plotly.express as px
 import streamlit as st
 
 from airline_reliability_interactive_element import display_airline_reliability
+from compare_options import get_comparable_flight_summary
+from compare_options_view import render_compare_options
 from database import get_connection
 from departure_window_view import show_departure_window_view
 from timeline_view import format_airline, render_explore_day, render_timeline
@@ -419,7 +421,12 @@ def main():
             airline=timeline_airline,
         )
     with compare_tab:
-        st.info("Compare flight options coming soon.")
+        render_compare_options(
+            connection,
+            get_comparable_flight_summary,
+            origin,
+            destination,
+        )
     with airline_tab:
         display_airline_reliability(connection)
 
