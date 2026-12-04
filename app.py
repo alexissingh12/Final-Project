@@ -391,8 +391,9 @@ def main():
             get_period_month(period),
         )
     with timeline_tab:
+        airline_start, airline_end = get_period_dates("All of 2025")
         airline_codes = get_route_airlines(
-            connection, origin, destination, start_date, end_date
+            connection, origin, destination, airline_start, airline_end
         )
         timeline_airline_choice = st.selectbox(
             "Airline",
