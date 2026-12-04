@@ -60,6 +60,16 @@ The script prints these checks every time it runs:
 | Flights after joining airports | 1,344,586 |
 | Destinations missing coordinates | 0 |
 
+### Compare Options tests
+
+After completing the download and database setup steps above, run these commands from the project folder:
+
+```bash
+python -m unittest test_compare_options.py
+python -m unittest test_compare_options_view.py
+```
+
+The query tests check examples with historical matches and with no matches. The view test checks how proposed departure times are assigned to departure windows.
 ## Analysis
 
 ### Comparing airlines on ORD → LGA
