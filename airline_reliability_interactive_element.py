@@ -1,6 +1,6 @@
 from calendar import month_name
 
-import altair as alt
+import plotly.express as px
 import streamlit as st
 
 from airline_reliability import airline_reliability
@@ -107,28 +107,31 @@ def display_airline_reliability(connection):
             if rate_column == "cancellation_rate"
             else "punctuality_arrivals"
         )
-        chart = alt.Chart(chart_data).encode(
-            y=alt.Y("airline:N", sort=chart_data["airline"].tolist(), title="Airline"),
-            x=alt.X(
-                f"{rate_column}:Q",
-                title=metric,
-                axis=alt.Axis(format=".0%"),
-                scale=alt.Scale(
-                    domain=[0, max(0.05, chart_data[rate_column].max() * 1.2)]
-                ),
+        chart = px.bar(
+            chart_data,
+            x=rate_column,
+            y="airline",
+            orientation="h",
+            text=rate_column,
+            labels={rate_column: metric, "airline": "Airline"},
+            custom_data=[denominator],
+        )
+        chart.update_yaxes(
+            categoryorder="array",
+            categoryarray=chart_data["airline"].tolist(),
+            autorange="reversed",
+        )
+        chart.update_xaxes(tickformat=".0%", rangemode="tozero")
+        chart.update_traces(
+            texttemplate="%{x:.1%}",
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate=(
+                "%{y}<br>Rate: %{x:.1%}<br>"
+                "Flights used: %{customdata[0]:,d}<extra></extra>"
             ),
         )
-        bars = chart.mark_bar().encode(
-            tooltip=[
-                alt.Tooltip("airline:N", title="Airline"),
-                alt.Tooltip(f"{rate_column}:Q", title=metric, format=".1%"),
-                alt.Tooltip(f"{denominator}:Q", title="Flights used", format=","),
-            ]
-        )
-        labels = chart.mark_text(align="left", dx=5).encode(
-            text=alt.Text(f"{rate_column}:Q", format=".1%")
-        )
-        st.altair_chart(bars + labels)
+        st.plotly_chart(chart)
 
     table = results[
         [
