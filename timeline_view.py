@@ -20,7 +20,7 @@ def format_rate(value):
     """Take a percentage value and return a label or 'No data'."""
     if pd.isna(value):
         return "No data"
-    return f"{value:.2f}%"
+    return f"{value:.1f}%"
 
 
 def render_timeline(
@@ -120,14 +120,14 @@ def render_timeline(
     chart.update_traces(
         hovertemplate=(
             "%{x|%b %d, %Y}<br>"
-            "Rate: %{y:.2f}%<br>"
+            "Rate: %{y:.1f}%<br>"
             "Count: %{customdata[0]:,.0f}"
             " of %{customdata[1]:,.0f}"
             "<extra></extra>"
         )
     )
 
-    chart.update_yaxes(range=[0, 100])
+    chart.update_yaxes(rangemode="tozero")
     st.plotly_chart(chart)
 
     if rate_column == "cancellation_rate":
@@ -239,7 +239,7 @@ def render_explore_day(
     )
 
     st.caption(
-        "Uses the origin, destination, and airline filters in the sidebar. "
+        "Uses the origin and destination chosen above. "
         "This date is independent of the timeline period. "
         "Departure times are local to the origin airport."
     )
