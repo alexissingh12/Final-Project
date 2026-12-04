@@ -15,6 +15,26 @@ from timeline_queries import (
     get_timeline,
 )
 
+AIRLINE_NAMES = {
+    "AA": "American Airlines",
+    "DL": "Delta Air Lines",
+    "UA": "United Airlines",
+    "WN": "Southwest Airlines",
+    "B6": "JetBlue",
+    "F9": "Frontier Airlines",
+    "AS": "Alaska Airlines",
+    "NK": "Spirit Airlines",
+    "HA": "Hawaiian Airlines",
+    "G4": "Allegiant Air",
+}
+
+
+def format_airline(code):
+    """Take an airline code and return its code and name for display."""
+    if pd.isna(code):
+        return "Unknown airline"
+    name = AIRLINE_NAMES.get(code)
+    return f"{code}- {name}" if name else code
 
 def format_rate(value):
     """Take a percentage value and return a label or 'No data'."""
@@ -302,6 +322,9 @@ def render_explore_day(
         **filters,
     )
 
+    if group_options[group_label] == "airline":
+        breakdown["category"] = breakdown["category"].map(format_airline)
+
     for column in ["cancellation_rate", "long_delay_rate"]:
         breakdown[column] = breakdown[column].map(format_rate)
 
@@ -330,6 +353,7 @@ def render_explore_day(
     st.markdown("#### Individual flights")
 
     flights = get_day_flights(connection, **filters)
+    flights["airline"] = flights["airline"].map(format_airline)
 
     flight_list = flights[
         [
@@ -424,7 +448,9 @@ def main():
         airline = st.sidebar.selectbox(
             "Marketing airline",
             [None] + airlines,
-            format_func=lambda value: value or "All airlines",
+            format_func=lambda value: (
+                "All airlines" if value is None else format_airline(value)
+            ),
             key=f"timeline_airline_{origin}",
         )
 
