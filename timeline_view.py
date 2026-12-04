@@ -1,13 +1,12 @@
 """Display the flight timeline and Explore a Day in Streamlit."""
 
-from calendar import month_name
 from datetime import date, timedelta
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from database import get_connection
+from display_labels import AIRLINE_LABELS
 from timeline_queries import (
     get_day_breakdown,
     get_day_flights,
@@ -15,26 +14,13 @@ from timeline_queries import (
     get_timeline,
 )
 
-AIRLINE_NAMES = {
-    "AA": "American Airlines",
-    "DL": "Delta Air Lines",
-    "UA": "United Airlines",
-    "WN": "Southwest Airlines",
-    "B6": "JetBlue",
-    "F9": "Frontier Airlines",
-    "AS": "Alaska Airlines",
-    "NK": "Spirit Airlines",
-    "HA": "Hawaiian Airlines",
-    "G4": "Allegiant Air",
-}
-
 
 def format_airline(code):
     """Take an airline code and return its code and name for display."""
     if pd.isna(code):
         return "Unknown airline"
-    name = AIRLINE_NAMES.get(code)
-    return f"{code}- {name}" if name else code
+    return AIRLINE_LABELS.get(code, code)
+
 
 def format_rate(value):
     """Take a percentage value and return a label or 'No data'."""
@@ -50,43 +36,46 @@ def render_timeline(
     end_date,
     destination=None,
     airline=None,
+    airport_labels=None,
 ):
     """Take a connection and filters; render daily reliability rates.
 
     The start date is included; the end date is excluded.
     """
-    st.subheader("Daily flight reliability")
+    st.subheader("Daily Flight Reliability")
+
+    labels = airport_labels or {}
+    route = labels.get(origin, origin)
+    if destination is not None:
+        route += f" → {labels.get(destination, destination)}"
 
     st.caption(
-        f"Departures from {origin}: "
+        f"Departures from {route} · "
         f"{start_date:%b %d, %Y} to "
-        f"{end_date - timedelta(days=1):%b %d, %Y}. "
-        "Historical results describe past performance."
+        f"{end_date - timedelta(days=1):%b %d, %Y}"
     )
 
     metric_label = st.radio(
-        "Show",
-        ["Cancellation rate", "30+ minute arrival-delay rate"],
+        "Select a reliability metric:",
+        ["Cancellation Rate", "30+ Minute Arrival Delay Rate"],
         horizontal=True,
         key="timeline_metric",
     )
 
     metrics = {
-        "Cancellation rate": (
+        "Cancellation Rate": (
             "cancellation_rate",
             "cancelled_flights",
             "scheduled_flights",
         ),
-        "30+ minute arrival-delay rate": (
+        "30+ Minute Arrival Delay Rate": (
             "long_delay_rate",
             "long_delays",
             "recorded_arrivals",
         ),
     }
 
-    rate_column, numerator_column, denominator_column = metrics[
-        metric_label
-    ]
+    rate_column, numerator_column, denominator_column = metrics[metric_label]
 
     results = get_timeline(
         connection,
@@ -114,11 +103,7 @@ def render_timeline(
         name="flight_date",
     )
 
-    chart_data = (
-        results.set_index("flight_date")
-        .reindex(calendar)
-        .reset_index()
-    )
+    chart_data = results.set_index("flight_date").reindex(calendar).reset_index()
 
     chart_options = {
         "data_frame": chart_data,
@@ -137,17 +122,23 @@ def render_timeline(
         chart = px.scatter(**chart_options)
         chart.update_traces(marker={"size": 6})
 
+    if rate_column == "cancellation_rate":
+        count_label = " scheduled flights cancelled"
+    else:
+        count_label = " recorded arrivals were 30+ minutes late"
+
     chart.update_traces(
         hovertemplate=(
             "%{x|%b %d, %Y}<br>"
-            "Rate: %{y:.1f}%<br>"
-            "Count: %{customdata[0]:,.0f}"
-            " of %{customdata[1]:,.0f}"
-            "<extra></extra>"
+            + metric_label
+            + ": %{y:.1f}%<br>"
+            + "%{customdata[0]:,.0f} of %{customdata[1]:,.0f}"
+            + count_label
+            + "<extra></extra>"
         )
     )
 
-    chart.update_yaxes(rangemode="tozero")
+    chart.update_yaxes(rangemode="tozero", ticksuffix="%")
     st.plotly_chart(chart)
 
     if rate_column == "cancellation_rate":
@@ -162,8 +153,7 @@ def render_timeline(
         )
 
     st.caption(
-        "Hover for counts. Missing rates are not plotted; "
-        "they do not mean 0%."
+        "Hover for counts. Missing rates are not plotted; " "they do not mean 0%."
     )
 
 
@@ -175,7 +165,7 @@ def render_cancellation_reasons(
     airline=None,
 ):
     """Take day filters and render cancellation counts by reported reason."""
-    st.markdown("#### Cancellation reasons")
+    st.markdown("#### Cancellation Reasons")
 
     reasons = connection.execute(
         """
@@ -226,12 +216,10 @@ def render_cancellation_reasons(
         autorange="reversed",
     )
     chart.update_xaxes(rangemode="tozero", tickformat=",d")
+    if reasons["cancelled_flights"].max() <= 10:
+        chart.update_xaxes(dtick=1)
     chart.update_traces(
-        hovertemplate=(
-            "%{y}<br>"
-            "%{x:,.0f} cancelled flights"
-            "<extra></extra>"
-        )
+        hovertemplate=("%{y}<br>" "%{x:,.0f} cancelled flights" "<extra></extra>")
     )
 
     st.plotly_chart(chart)
@@ -246,6 +234,7 @@ def render_explore_day(
     origin,
     destination=None,
     airline=None,
+    airport_labels=None,
 ):
     """Take a connection and filters; show a selected day's flight results."""
     st.subheader("Explore a Day")
@@ -280,12 +269,12 @@ def render_explore_day(
     columns = st.columns(3)
 
     columns[0].metric(
-        "Scheduled flights",
+        "Scheduled Flights",
         f"{int(summary['scheduled_flights']):,}",
     )
 
     columns[1].metric(
-        "Cancellation rate",
+        "Cancellation Rate",
         format_rate(summary["cancellation_rate"]),
     )
     columns[1].caption(
@@ -294,7 +283,7 @@ def render_explore_day(
     )
 
     columns[2].metric(
-        "30+ minute arrival-delay rate",
+        "30+ Minute Arrival Delay Rate",
         format_rate(summary["long_delay_rate"]),
     )
     columns[2].caption(
@@ -302,7 +291,7 @@ def render_explore_day(
         f"{int(summary['recorded_arrivals']):,} recorded arrivals."
     )
 
-    st.markdown("#### Day breakdown")
+    st.markdown("#### Day Breakdown")
 
     group_options = {
         "Airline": "airline",
@@ -324,19 +313,29 @@ def render_explore_day(
 
     if group_options[group_label] == "airline":
         breakdown["category"] = breakdown["category"].map(format_airline)
-
+    elif group_options[group_label] == "destination" and airport_labels:
+        breakdown["category"] = breakdown["category"].replace(airport_labels)
+    elif group_options[group_label] == "departure_window":
+        breakdown["category"] = breakdown["category"].replace(
+            {
+                "Before 6 a.m.": "Overnight (before 6 a.m.)",
+                "6 a.m.–noon": "Morning (6 a.m.–noon)",
+                "Noon–6 p.m.": "Afternoon (noon–6 p.m.)",
+                "6 p.m. onward": "Evening (6 p.m. onward)",
+            }
+        )
     for column in ["cancellation_rate", "long_delay_rate"]:
         breakdown[column] = breakdown[column].map(format_rate)
 
     breakdown = breakdown.rename(
         columns={
             "category": group_label,
-            "scheduled_flights": "Scheduled flights",
-            "cancelled_flights": "Cancelled flights",
-            "cancellation_rate": "Cancellation rate",
-            "recorded_arrivals": "Recorded arrivals",
-            "long_delays": "30+ minute delays",
-            "long_delay_rate": "30+ minute delay rate",
+            "scheduled_flights": "Scheduled Flights",
+            "cancelled_flights": "Cancelled Flights",
+            "cancellation_rate": "Cancellation Rate",
+            "recorded_arrivals": "Recorded Arrivals",
+            "long_delays": "30+ Minute Delays",
+            "long_delay_rate": "30+ Minute Arrival Delay Rate",
         }
     )
 
@@ -350,10 +349,20 @@ def render_explore_day(
         airline=airline,
     )
 
-    st.markdown("#### Individual flights")
+    st.markdown("#### Individual Flights")
 
     flights = get_day_flights(connection, **filters)
+    departure_times = flights["scheduled_departure_local"].replace("24:00", "00:00")
+    flights["scheduled_departure_local"] = (
+        pd.to_datetime(departure_times, format="%H:%M", errors="coerce")
+        .dt.strftime("%I:%M %p")
+        .str.lstrip("0")
+        .fillna("—")
+    )
     flights["airline"] = flights["airline"].map(format_airline)
+
+    if airport_labels:
+        flights["destination"] = flights["destination"].replace(airport_labels)
 
     flight_list = flights[
         [
@@ -367,11 +376,11 @@ def render_explore_day(
     ].rename(
         columns={
             "airline": "Airline",
-            "flight_number": "Flight number",
+            "flight_number": "Flight Number",
             "destination": "Destination",
-            "scheduled_departure_local": "Scheduled departure",
+            "scheduled_departure_local": "Scheduled Departure",
             "outcome": "Outcome",
-            "cancellation_reason": "Cancellation reason",
+            "cancellation_reason": "Cancellation Reason",
         }
     )
 
@@ -380,117 +389,3 @@ def render_explore_day(
         "scheduled departure time."
     )
     st.dataframe(flight_list, hide_index=True)
-
-
-def main():
-    """Open the shared database and display both views with local filters."""
-    st.set_page_config(page_title="Flight Reliability", layout="wide")
-    st.title("2025 Flight Reliability")
-
-    with get_connection() as connection:
-        origins = [
-            row[0]
-            for row in connection.execute(
-                """
-                SELECT DISTINCT origin_airport_code
-                FROM flights
-                ORDER BY origin_airport_code;
-                """
-            ).fetchall()
-        ]
-
-        if not origins:
-            st.info("No flight data is available.")
-            return
-
-        origin = st.sidebar.selectbox(
-            "Origin",
-            origins,
-            index=origins.index("DFW") if "DFW" in origins else 0,
-            key="timeline_origin",
-        )
-
-        destinations = [
-            row[0]
-            for row in connection.execute(
-                """
-                SELECT DISTINCT destination_airport_code
-                FROM flights
-                WHERE origin_airport_code = ?
-                  AND destination_airport_code IS NOT NULL
-                ORDER BY destination_airport_code;
-                """,
-                [origin],
-            ).fetchall()
-        ]
-
-        destination = st.sidebar.selectbox(
-            "Destination",
-            [None] + destinations,
-            format_func=lambda value: value or "All destinations",
-            key=f"timeline_destination_{origin}",
-        )
-
-        airlines = [
-            row[0]
-            for row in connection.execute(
-                """
-                SELECT DISTINCT marketing_airline_code
-                FROM flights
-                WHERE origin_airport_code = ?
-                  AND marketing_airline_code IS NOT NULL
-                ORDER BY marketing_airline_code;
-                """,
-                [origin],
-            ).fetchall()
-        ]
-
-        airline = st.sidebar.selectbox(
-            "Marketing airline",
-            [None] + airlines,
-            format_func=lambda value: (
-                "All airlines" if value is None else format_airline(value)
-            ),
-            key=f"timeline_airline_{origin}",
-        )
-
-        month = st.sidebar.selectbox(
-            "Timeline period",
-            list(range(13)),
-            index=1,
-            format_func=lambda value: (
-                "All of 2025" if value == 0 else month_name[value]
-            ),
-            key="timeline_period",
-        )
-
-        if month == 0:
-            start_date = date(2025, 1, 1)
-            end_date = date(2026, 1, 1)
-        else:
-            start_date = date(2025, month, 1)
-            end_date = (
-                date(2026, 1, 1)
-                if month == 12
-                else date(2025, month + 1, 1)
-            )
-
-        render_timeline(
-            connection,
-            origin,
-            start_date,
-            end_date,
-            destination=destination,
-            airline=airline,
-        )
-
-        render_explore_day(
-            connection,
-            origin,
-            destination=destination,
-            airline=airline,
-        )
-
-
-if __name__ == "__main__":
-    main()

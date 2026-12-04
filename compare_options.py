@@ -79,4 +79,3 @@ def get_comparable_flight_summary(
     ).fetchone()
 
     return dict(zip(SUMMARY_COLUMNS, row))
-

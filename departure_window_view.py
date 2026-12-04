@@ -2,23 +2,14 @@ import streamlit as st
 import plotly.express as px
 
 from departure_windows import departure_window_reliability
-
-AIRLINE_NAMES = {
-    "AA": "American Airlines",
-    "DL": "Delta Air Lines",
-    "UA": "United Airlines",
-    "WN": "Southwest Airlines",
-    "B6": "JetBlue",
-    "F9": "Frontier Airlines",
-    "AS": "Alaska Airlines",
-    "NK": "Spirit Airlines",
-    "HA": "Hawaiian Airlines",
-    "G4": "Allegiant Air",
-}
+from display_labels import AIRLINE_LABELS
 
 
 def show_departure_window_view(
-    connection, origin=None, destination=None, month=None, airline=None
+    connection,
+    origin=None,
+    destination=None,
+    month=None,
 ):
     """Display flight reliability by scheduled departure window.
 
@@ -27,7 +18,6 @@ def show_departure_window_view(
         origin: origin airport code, or None for all origins.
         destination: destination airport code, or None for all destinations.
         month: month number (1-12), or None for all months.
-        airline: marketing airline code, or None for all airlines.
 
     Output:
         None. Displays an interactive bar chart and a table
@@ -48,7 +38,7 @@ def show_departure_window_view(
     airline = st.selectbox(
         "Select an airline:",
         ["All Airlines"] + airlines["marketing_airline_code"].tolist(),
-        format_func=lambda code: AIRLINE_NAMES.get(code, code),
+        format_func=lambda code: AIRLINE_LABELS.get(code, code),
     )
 
     if airline == "All Airlines":
@@ -62,11 +52,17 @@ def show_departure_window_view(
         st.info("No scheduled flights match the selected filters.")
         return
 
-    window_order = ["Overnight", "Morning", "Afternoon", "Evening"]
+    window_labels = {
+        "Overnight": "Overnight (before 6 a.m.)",
+        "Morning": "Morning (6 a.m.–noon)",
+        "Afternoon": "Afternoon (noon–6 p.m.)",
+        "Evening": "Evening (6 p.m. onward)",
+    }
 
     results = results.set_index("departure_window")
-    results = results.reindex(window_order)
-    results = results.reset_index()
+    results = results.reindex(list(window_labels))
+    results = results.rename(index=window_labels).reset_index()
+    window_order = list(window_labels.values())
 
     count_columns = [
         "scheduled_flights",
@@ -81,7 +77,7 @@ def show_departure_window_view(
 
     metric = st.radio(
         "Select a reliability metric:",
-        ["Cancellation Rate", "Long-Delay Rate"],
+        ["Cancellation Rate", "30+ Minute Arrival Delay Rate"],
         horizontal=True,
     )
 
@@ -104,6 +100,7 @@ def show_departure_window_view(
         results,
         x="departure_window",
         y=rate_column,
+        text=rate_column,
         category_orders={"departure_window": window_order},
         labels={
             "departure_window": "Scheduled Departure Window",
@@ -111,29 +108,45 @@ def show_departure_window_view(
         },
     )
 
-    st.plotly_chart(fig)
+    fig.update_yaxes(tickformat=".1f", ticksuffix="%")
+    fig.update_traces(
+        texttemplate="%{y:.1f}%",
+        textposition="outside",
+        cliponaxis=False,
+        hovertemplate="%{x}<br>" + metric + ": %{y:.1f}%<extra></extra>",
+    )
 
+    st.plotly_chart(fig)
+    table_results = results.copy()
+    for column in ["cancellation_rate", "long_delay_rate"]:
+        table_results[column] = (
+            table_results[column]
+            .map("{:.1f}%".format, na_action="ignore")
+            .fillna("No data")
+        )
     st.subheader("Underlying Flight Statistics")
 
     if metric == "Cancellation Rate":
         st.dataframe(
-            results[
+            table_results[
                 [
                     "departure_window",
                     "scheduled_flights",
                     "cancelled_flights",
                     "cancellation_rate",
                 ]
-            ],
+            ].style.format("{:,}", subset=["scheduled_flights", "cancelled_flights"]),
+            hide_index=True,
             column_config={
-                "cancellation_rate": st.column_config.NumberColumn(
-                    "Cancellation Rate", format="%.1f%%"
-                )
+                "departure_window": "Scheduled Departure Window",
+                "scheduled_flights": "Scheduled Flights",
+                "cancelled_flights": "Cancelled Flights",
+                "cancellation_rate": "Cancellation Rate",
             },
         )
     else:
         st.dataframe(
-            results[
+            table_results[
                 [
                     "departure_window",
                     "scheduled_flights",
@@ -141,10 +154,15 @@ def show_departure_window_view(
                     "long_delays",
                     "long_delay_rate",
                 ]
-            ],
+            ].style.format(
+                "{:,}", subset=["scheduled_flights", "recorded_arrivals", "long_delays"]
+            ),
+            hide_index=True,
             column_config={
-                "long_delay_rate": st.column_config.NumberColumn(
-                    "Long-Delay Rate", format="%.1f%%"
-                )
+                "departure_window": "Scheduled Departure Window",
+                "scheduled_flights": "Scheduled Flights",
+                "recorded_arrivals": "Recorded Arrivals",
+                "long_delays": "30+ Minute Delays",
+                "long_delay_rate": "30+ Minute Arrival Delay Rate",
             },
         )

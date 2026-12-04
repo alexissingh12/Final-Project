@@ -3,7 +3,6 @@ from zipfile import ZipFile
 
 import pandas as pd
 
-
 YEAR = 2025
 ORIGINS = ["LAX", "JFK", "DFW", "ORD", "ATL"]
 RAW_DATA_DIR = Path("data/raw")

@@ -1,4 +1,5 @@
 from datetime import date
+from display_labels import ORIGIN_CITIES
 
 import plotly.express as px
 import streamlit as st
@@ -10,13 +11,6 @@ from database import get_connection
 from departure_window_view import show_departure_window_view
 from timeline_view import format_airline, render_explore_day, render_timeline
 
-ORIGINS = {
-    "ATL": "Atlanta",
-    "DFW": "Dallas/Fort Worth",
-    "JFK": "New York (JFK)",
-    "LAX": "Los Angeles",
-    "ORD": "Chicago (O'Hare)",
-}
 MONTHS = [
     "January",
     "February",
@@ -74,7 +68,7 @@ def format_origin(code):
     Input: an origin code, like "DFW".
     Output: a label, like "DFW – Dallas/Fort Worth".
     """
-    return f"{code} – {ORIGINS[code]}"
+    return f"{code} – {ORIGIN_CITIES[code]}"
 
 
 def format_rate(rate):
@@ -216,15 +210,13 @@ def make_destination_map(destination_table, average_delay_rate):
         lon="longitude",
         size="scheduled_flights",
         color="long_delay_rate",
-        hover_name="city",
-        hover_data={
-            "destination": True,
-            "scheduled_flights": ":,",
-            "cancellation_rate": ":.1f",
-            "long_delay_rate": ":.1f",
-            "latitude": False,
-            "longitude": False,
-        },
+        custom_data=[
+            "destination",
+            "city",
+            "scheduled_flights",
+            "cancellation_rate",
+            "long_delay_rate",
+        ],
         labels={
             "destination": "Airport",
             "scheduled_flights": "Scheduled flights",
@@ -237,7 +229,17 @@ def make_destination_map(destination_table, average_delay_rate):
         range_color=[lowest_color, highest_color],
         height=420,
     )
-    figure.update_traces(marker_line_color="white", marker_line_width=0.8)
+    figure.update_traces(
+        marker_line_color="white",
+        marker_line_width=0.8,
+        hovertemplate=(
+            "<b>%{customdata[0]} – %{customdata[1]}</b><br>"
+            "Scheduled Flights: %{customdata[2]:,.0f}<br>"
+            "Cancellation Rate: %{customdata[3]:.1f}%<br>"
+            "30+ Minute Arrival Delay Rate: %{customdata[4]:.1f}%"
+            "<extra></extra>"
+        ),
+    )
     figure.update_geos(
         showland=True,
         landcolor="#ffffff",
@@ -254,7 +256,7 @@ def make_destination_map(destination_table, average_delay_rate):
         paper_bgcolor="rgba(0, 0, 0, 0)",
         geo_bgcolor="rgba(0, 0, 0, 0)",
         coloraxis_colorbar={
-            "title": "30+ min<br>delays",
+            "title": "30+ min<br>delay rate",
             "ticksuffix": "%",
             "len": 0.6,
             "thickness": 12,
@@ -289,8 +291,8 @@ def main():
     with left_side:
         with st.container(border=True):
             origin = st.selectbox(
-                "Origin airport",
-                list(ORIGINS),
+                "Origin Airport",
+                list(ORIGIN_CITIES),
                 index=1,
                 format_func=format_origin,
             )
@@ -299,6 +301,16 @@ def main():
     start_date, end_date = get_period_dates(period)
 
     connection = get_connection()
+    airport_rows = connection.execute("""
+        SELECT airport_code, city, airport_name
+        FROM airports
+        WHERE airport_code IS NOT NULL
+        """).fetchall()
+
+    airport_labels = {}
+    for code, city, airport_name in airport_rows:
+        name = ORIGIN_CITIES.get(code) or city or airport_name
+        airport_labels[code] = f"{code} – {name}" if name else code
     scheduled_flights, destinations, cancellation_rate, long_delay_rate = (
         get_origin_summary(connection, origin, start_date, end_date)
     )
@@ -309,7 +321,7 @@ def main():
     with left_side:
         flights_card, destinations_card = st.columns(2)
         flights_card.metric(
-            "Scheduled flights",
+            "Scheduled Flights",
             f"{scheduled_flights:,}",
             help="All scheduled flights, including canceled ones.",
             border=True,
@@ -323,13 +335,13 @@ def main():
 
         cancel_card, delay_card = st.columns(2)
         cancel_card.metric(
-            "Cancellation rate",
+            "Cancellation Rate",
             format_rate(cancellation_rate),
             help="Canceled flights ÷ all scheduled flights.",
             border=True,
         )
         delay_card.metric(
-            "30+ min delays",
+            "30+ Min Delay Rate",
             format_rate(long_delay_rate),
             help=(
                 "Flights arriving 30+ minutes late ÷ flights "
@@ -342,12 +354,12 @@ def main():
     unmapped_count = len(destination_table) - len(mapped_destinations)
 
     with right_side:
-        st.markdown(f"#### Where can you fly from {ORIGINS[origin]}?")
+        st.markdown(f"#### Where can you fly from {ORIGIN_CITIES[origin]}?")
         st.caption(
-            "Bigger dots mean more flights. Colors compare each route to "
-            f"{ORIGINS[origin]}'s average 30+ minute delay rate for this "
-            "period: green had fewer delays, red had more. "
-            "Hover over a dot for details."
+            "Bigger dots mean more scheduled flights. Greener dots show "
+            "lower 30+ minute arrival delay rates, and redder dots show "
+            f"higher rates, compared with {ORIGIN_CITIES[origin]}'s overall "
+            "rate for the selected period. Hover over a dot for more details."
         )
         with st.container(border=True):
             st.plotly_chart(make_destination_map(mapped_destinations, long_delay_rate))
@@ -360,27 +372,35 @@ def main():
         st.caption("Data Source: Bureau of Transportation Statistics.")
 
     st.markdown("#### Look closer at one route")
-    destination_labels = dict(
-        zip(
-            destination_table["destination"],
-            destination_table["destination"] + " – " + destination_table["city"],
-        )
-    )
+    route_start, route_end = get_period_dates("All of 2025")
+    route_rows = connection.execute(
+        """
+        SELECT DISTINCT destination_airport_code
+        FROM flights
+        WHERE origin_airport_code = ?
+          AND flight_date >= ?
+          AND flight_date < ?
+          AND destination_airport_code IS NOT NULL
+        ORDER BY destination_airport_code
+        """,
+        [origin, route_start, route_end],
+    ).fetchall()
+
     route_column, _ = st.columns([1, 2])
     destination = route_column.selectbox(
         f"Destination from {origin}",
-        list(destination_labels),
+        [row[0] for row in route_rows],
         index=None,
         placeholder="Choose a destination",
-        format_func=destination_labels.get,
+        format_func=lambda code: airport_labels.get(code, code),
     )
 
     time_tab, timeline_tab, compare_tab, airline_tab = st.tabs(
         [
-            "Time of day",
-            "Timeline & Explore a Day",
-            "Compare options",
-            "Airline reliability",
+            "Time of Day",
+            "2025 Timeline & Explore a Day",
+            "Compare Your Flight Options",
+            "Airline Reliability",
         ]
     )
     with time_tab:
@@ -396,7 +416,7 @@ def main():
             connection, origin, destination, airline_start, airline_end
         )
         timeline_airline_choice = st.selectbox(
-            "Airline",
+            "Select an airline:",
             ["All airlines"] + airline_codes,
             key="timeline_airline",
             format_func=format_airline,
@@ -413,6 +433,7 @@ def main():
             end_date,
             destination=destination,
             airline=timeline_airline,
+            airport_labels=airport_labels,
         )
         st.divider()
         render_explore_day(
@@ -420,6 +441,7 @@ def main():
             origin,
             destination=destination,
             airline=timeline_airline,
+            airport_labels=airport_labels,
         )
     with compare_tab:
         render_compare_options(
@@ -427,9 +449,10 @@ def main():
             get_comparable_flight_summary,
             origin,
             destination,
+            airport_labels=airport_labels,
         )
     with airline_tab:
-        display_airline_reliability(connection)
+        display_airline_reliability(connection, airport_labels)
 
     connection.close()
 

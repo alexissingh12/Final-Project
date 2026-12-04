@@ -2,7 +2,6 @@ from pathlib import Path
 
 import requests
 
-
 YEAR = 2025
 RAW_DATA_DIR = Path("data/raw")
 BASE_URL = "https://www.transtats.bts.gov/PREZIP/"
