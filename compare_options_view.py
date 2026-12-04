@@ -3,6 +3,29 @@ from datetime import date, time
 import streamlit as st
 
 
+AIRLINE_NAMES = {
+    "AA": "American Airlines",
+    "AS": "Alaska Airlines",
+    "B6": "JetBlue",
+    "DL": "Delta Air Lines",
+    "F9": "Frontier Airlines",
+    "G4": "Allegiant Air",
+    "HA": "Hawaiian Airlines",
+    "NK": "Spirit Airlines",
+    "UA": "United Airlines",
+    "WN": "Southwest Airlines",
+}
+
+
+def airline_label(airline_code):
+    """Return an airline name and code for display.
+
+    Input: a marketing airline code.
+    Output: the full airline name followed by its code.
+    """
+    airline_name = AIRLINE_NAMES.get(airline_code, airline_code)
+    return f"{airline_name} ({airline_code})"
+
 def departure_window(selected_time):
     """Return the shared departure-window name for a selected time.
 
@@ -69,6 +92,7 @@ def render_compare_options(connection, get_summary, origin, destination):
             airline_code = st.selectbox(
                 "Marketing airline",
                 airline_codes,
+		format_func=airline_label,
                 key=f"airline_{index}",
             )
             proposed_date = st.date_input(
@@ -122,7 +146,7 @@ def render_compare_options(connection, get_summary, origin, destination):
 
         with column:
             st.markdown(
-                f"#### Option {index}: {option['airline_code']}"
+                f"#### Option {index}: {airline_label(option['airline_code'])}"
             )
             st.caption(
                 f"{option['proposed_date'].strftime('%B')} · "

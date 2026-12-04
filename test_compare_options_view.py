@@ -1,7 +1,30 @@
 import unittest
 from datetime import time
 
-from compare_options_view import departure_window
+from compare_options_view import airline_label, departure_window
+
+
+class TestAirlineLabel(unittest.TestCase):
+    def test_airline_names_include_the_code(self):
+        expected_labels = {
+            "AA": "American Airlines (AA)",
+            "AS": "Alaska Airlines (AS)",
+            "B6": "JetBlue (B6)",
+            "DL": "Delta Air Lines (DL)",
+            "F9": "Frontier Airlines (F9)",
+            "G4": "Allegiant Air (G4)",
+            "HA": "Hawaiian Airlines (HA)",
+            "NK": "Spirit Airlines (NK)",
+            "UA": "United Airlines (UA)",
+            "WN": "Southwest Airlines (WN)",
+        }
+
+        for airline_code, expected_label in expected_labels.items():
+            with self.subTest(airline_code=airline_code):
+                self.assertEqual(
+                    airline_label(airline_code),
+                    expected_label,
+                )
 
 
 class TestDepartureWindow(unittest.TestCase):
