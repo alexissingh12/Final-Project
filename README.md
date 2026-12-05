@@ -6,7 +6,7 @@ Analysis of 2025 U.S. flight reliability.
 
 
 
-## Reproducability
+## Reproducibility
 
 ### Download the flight data
 
@@ -22,7 +22,7 @@ The script downloads all 12 monthly 2025 ZIP files from the
 into `data/raw/`. Rerunning it skips ZIPs that already pass the download check.
 
 
-### Build the database
+### Build the database (Alexis)
 
 We use [DuckDB](https://duckdb.org/) as our database. It's a single file in the project folder, so there's no server or password to set up. Python connects to it directly, runs the SQL, and sends the results to the Streamlit app.
 
@@ -60,6 +60,26 @@ The script prints these checks every time it runs:
 | Flights after joining airports | 1,344,586 |
 | Destinations missing coordinates | 0 |
 
+### Run the app (Alexis)
+
+Before running the app, make sure you've done the steps above: installed the requirements, downloaded the data, cleaned it, and built the database. The app reads from `data/flights.duckdb`, so it won't work until that file exists.
+
+Then, from the project folder, run:
+
+```bash
+streamlit run app.py
+```
+
+This starts the app on your computer, and it should open in your browser at `http://localhost:8501`. If it doesn't open on its own, copy that link into your browser.
+
+If you get `streamlit: command not found`, try this instead:
+
+```bash
+python -m streamlit run app.py
+```
+
+To stop the app, go back to the terminal and press Control + C.
+
 ### Compare Options tests
 
 After completing the download and database setup steps above, run these commands from the project folder:
@@ -70,6 +90,85 @@ python -m unittest test_compare_options_view.py
 ```
 
 The query tests check examples with historical matches and with no matches. The view test checks how proposed departure times are assigned to departure windows.
+
+
+## Using the dashboard (Alexis)
+
+The dashboard is for someone deciding which flight to book. It answers questions like: how often do flights from Dallas get canceled? Which routes from Chicago are usually late? Is a morning flight better than an evening one?
+
+It's built with [Streamlit](https://streamlit.io/), which turns a Python script into a web page, and the charts are made with Plotly. When you change a filter, the app runs a SQL query on the DuckDB database and updates the numbers.
+
+#### A few terms
+
+- **Origin:** the airport the flight leaves from. Our data covers five big hubs: ATL (Atlanta), DFW (Dallas/Fort Worth), JFK (New York), LAX (Los Angeles), and ORD (Chicago O'Hare).
+- **Destination:** the airport the flight goes to.
+- **Period:** the time range you're looking at, either all of 2025 or one month.
+- **Scheduled flights:** every flight that was planned, including ones that ended up canceled.
+- **30+ minute delay:** a flight that arrived at least 30 minutes after its scheduled arrival time.
+- **Recorded arrival:** a flight that actually landed at its destination and has an arrival delay in the data. Canceled and diverted flights don't have one.
+- **Departure window:** the part of the day the flight was scheduled to leave: overnight (before 6 a.m.), morning (6 a.m. to noon), afternoon (noon to 6 p.m.), or evening (6 p.m. onward).
+
+#### Filters and summary
+
+At the top left, pick an origin airport and a period. The app starts on DFW in January.
+
+The four cards under the filters show:
+
+- how many flights were scheduled from that origin
+- how many destinations it had nonstop flights to
+- the percentage of scheduled flights that were canceled
+- the percentage of flights with a recorded arrival that were at least 30 minutes late
+
+Hovering over the ? on a card explains how that number is calculated.
+
+#### Destination map (Alexis)
+
+The map shows where you can fly nonstop from the chosen origin. Each dot is one destination.
+
+- **Size:** bigger dots mean more scheduled flights on that route.
+- **Color:** green means the route's 30+ minute delay rate was below the origin's overall rate for the selected period. Red means it was above, and orange is close to it. The colors only stretch 10 percentage points above and below the overall rate, so one really bad route doesn't make every other dot look green.
+- **Hover:** shows the airport code and city, the number of scheduled flights, the cancellation rate, and the 30+ minute arrival delay rate.
+
+Some destinations don't show up on the map:
+
+- If a route had no recorded arrivals in the period (for example, every flight was canceled), there's no delay rate to color it, so it's left off. A note under the map says how many.
+- The U.S. map doesn't include Puerto Rico or the U.S. Virgin Islands, so those routes only show up in the cards, the dropdown, and the tabs.
+
+#### Looking at one route
+
+Under the map, "Look closer at one route" has a destination dropdown. It lists every airport the origin had flights to in 2025, in alphabetical order. For example, if DFW is your origin and you select DEN, the tabs that use the destination filter show only flights from DFW to DEN. If you leave it blank, they show all flights from the origin. Changing the origin clears your destination selection, but changing the period keeps it.
+
+There are four tabs. Some teammates describe their tabs in more detail in the Analysis section below.
+
+- **Time of Day:** were flights at certain times of day canceled or delayed more often?
+- **2025 Timeline & Explore a Day:** which days were the worst, and what happened to each flight on a given day?
+- **Compare Your Flight Options:** how did flights like the ones you're choosing between do in 2025?
+- **Airline Reliability:** how do airlines compare to each other?
+
+The Time of Day and Timeline tabs use the origin, destination, and period from above. Compare Your Flight Options uses the origin and destination, and Airline Reliability has its own filters.
+
+#### How the rates are calculated
+
+Every part of the app uses the same rules, so the numbers match across tabs:
+
+- **Cancellation rate** = canceled flights ÷ all scheduled flights.
+- **30+ minute delay rate** = flights that arrived 30+ minutes late ÷ flights with a recorded arrival. Canceled and diverted flights are left out, because they never arrived and can't be on time or late.
+
+For example, if a route had 100 scheduled flights and 4 were canceled, the cancellation rate is 4 ÷ 100 = 4%. Of the 96 that arrived, if 12 were 30+ minutes late, the delay rate is 12 ÷ 96 = 12.5%.
+
+If there aren't any flights to calculate a rate from, the app shows "No data" instead of 0%, because 0% would wrongly suggest the flights were perfect.
+
+These numbers describe what happened in 2025. They aren't predictions for future flights.
+
+#### Example
+
+1. Pick **ORD** and **December**.
+2. Look for a red dot. That route had a higher 30+ minute delay rate than ORD overall that month.
+3. Pick that destination in the dropdown.
+4. Open **Time of Day** to see whether morning flights on that route did better than evening ones.
+
+
+
 ## Analysis
 
 ### Comparing airlines on ORD → LGA
