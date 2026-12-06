@@ -14,19 +14,22 @@ def display_airline_reliability(connection, airport_labels):
     """
     st.subheader("Airline Reliability")
 
+    origin_column, destination_column, period_column = st.columns(3)
+
     origins = connection.execute("""
         SELECT DISTINCT origin_airport_code
         FROM flights
         ORDER BY origin_airport_code
         """).fetchall()
 
-    origin = st.selectbox(
+    origin = origin_column.selectbox(
         "Origin",
         [None] + [row[0] for row in origins],
         format_func=lambda code: (
-            airport_labels.get(code, code) if code else "All origins"
+            airport_labels.get(code, code) if code else "All five origin airports"
         ),
         key="airline_reliability_origin",
+        placeholder="All five origin airports",
     )
 
     destinations = connection.execute(
@@ -39,22 +42,24 @@ def display_airline_reliability(connection, airport_labels):
         [origin, origin],
     ).fetchall()
 
-    destination = st.selectbox(
+    destination = destination_column.selectbox(
         "Destination",
         [None] + [row[0] for row in destinations],
         format_func=lambda code: (
             airport_labels.get(code, code) if code else "All destinations"
         ),
         key=f"airline_reliability_destination_{origin}",
+        placeholder="All destinations",
     )
 
-    month = st.selectbox(
-        "Month",
+    month = period_column.selectbox(
+        "Period",
         [None] + list(range(1, 13)),
         format_func=lambda number: (
             month_name[number] if number is not None else "All of 2025"
         ),
         key="airline_reliability_month",
+        placeholder="All of 2025",
     )
 
     rate_columns = {
@@ -71,9 +76,9 @@ def display_airline_reliability(connection, airport_labels):
     else:
         st.caption(f"Flights from {origin}")
     st.caption(
-        "Airlines serve different mixes of routes and times, so this "
-        "table describes performance across the 2025 flights in our "
-        "data. Use a specific route to compare options for a trip."
+        "Airlines serve different mixes of routes and departure times. "
+        "The chart and table summarize flights matching your filters. "
+        "Use a specific route to compare options for a trip."
     )
 
     results = airline_reliability(
@@ -148,9 +153,9 @@ def display_airline_reliability(connection, airport_labels):
             "cancellations": "Cancellations",
             "cancellation_rate": "Cancellation Rate",
             "punctuality_arrivals": "Recorded Arrivals",
-            "on_time_rate": "On time or early",
-            "late_under_30_rate": "Late by under 30 min",
-            "late_30_plus_rate": "Late by 30+ min",
+            "on_time_rate": "On Time or Early",
+            "late_under_30_rate": "Late by Under 30 Min",
+            "late_30_plus_rate": "Late by 30+ Min",
         }
     )
 
@@ -161,9 +166,9 @@ def display_airline_reliability(connection, airport_labels):
                 "Cancellations": "{:,}",
                 "Cancellation Rate": "{:.1%}",
                 "Recorded Arrivals": "{:,}",
-                "On time or early": "{:.1%}",
-                "Late by under 30 min": "{:.1%}",
-                "Late by 30+ min": "{:.1%}",
+                "On Time or Early": "{:.1%}",
+                "Late by Under 30 Min": "{:.1%}",
+                "Late by 30+ Min": "{:.1%}",
             },
             na_rep="No data",
         ),

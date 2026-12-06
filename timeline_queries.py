@@ -33,7 +33,7 @@ def get_timeline(
             COUNT(arrival_delay_minutes), 0
         ) AS long_delay_rate
     FROM flights
-    WHERE origin_airport_code = ?
+    WHERE (? IS NULL OR origin_airport_code = ?)
       AND flight_date >= CAST(? AS DATE)
       AND flight_date < CAST(? AS DATE)
       AND (? IS NULL OR destination_airport_code = ?)
@@ -43,6 +43,7 @@ def get_timeline(
     """
 
     parameters = [
+        origin,
         origin,
         start_date,
         end_date,
@@ -67,7 +68,7 @@ WITH selected_flights AS (
             ELSE '6 p.m. onward'
         END AS departure_window
     FROM flights
-    WHERE origin_airport_code = ?
+    WHERE (? IS NULL OR origin_airport_code = ?)
       AND flight_date = CAST(? AS DATE)
       AND (? IS NULL OR destination_airport_code = ?)
       AND (? IS NULL OR marketing_airline_code = ?)
@@ -97,6 +98,7 @@ DAY_COUNTS = """
 def _day_parameters(origin, flight_date, destination, airline):
     """Take day filters and return their values in SQL placeholder order."""
     return [
+        origin,
         origin,
         flight_date,
         destination,
