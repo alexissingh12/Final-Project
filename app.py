@@ -171,13 +171,13 @@ def get_route_airlines(connection, origin, destination, start_date, end_date):
         """
         SELECT DISTINCT marketing_airline_code
         FROM flights
-        WHERE origin_airport_code = ?
+        WHERE (? IS NULL OR origin_airport_code = ?)
             AND (? IS NULL OR destination_airport_code = ?)
             AND flight_date >= ?
             AND flight_date < ?
         ORDER BY marketing_airline_code
         """,
-        [origin, destination, destination, start_date, end_date],
+        [origin, origin, destination, destination, start_date, end_date],
     ).fetchall()
 
     airline_codes = []
@@ -259,6 +259,48 @@ def make_destination_map(destination_table, average_delay_rate):
     return figure
 
 
+def select_analysis_filters(connection, airport_labels, key_prefix):
+    """Return the origin, destination, and period selected in one tab."""
+    origin_column, destination_column, period_column = st.columns(3)
+
+    origin = origin_column.selectbox(
+        "Origin",
+        [None] + list(ORIGIN_CITIES),
+        format_func=lambda code: (
+            "All five origin airports" if code is None else format_origin(code)
+        ),
+        key=f"{key_prefix}_origin",
+        placeholder="All five origin airports",
+    )
+
+    route_start, route_end = get_period_dates("All of 2025")
+    rows = connection.execute(
+        """
+        SELECT DISTINCT destination_airport_code
+        FROM flights
+        WHERE (? IS NULL OR origin_airport_code = ?)
+          AND flight_date >= ?
+          AND flight_date < ?
+          AND destination_airport_code IS NOT NULL
+        ORDER BY destination_airport_code
+        """,
+        [origin, origin, route_start, route_end],
+    ).fetchall()
+
+    destination = destination_column.selectbox(
+        "Destination",
+        [None] + [row[0] for row in rows],
+        format_func=lambda code: (
+            "All destinations" if code is None else airport_labels.get(code, code)
+        ),
+        key=f"{key_prefix}_destination_{origin}",
+        placeholder="All destinations",
+    )
+
+    period = period_column.selectbox("Period", PERIODS, key=f"{key_prefix}_period")
+    return origin, destination, period
+
+
 def main():
     """Show the app's header, filters, summary cards, and destination
     map for the chosen origin and period, then a destination dropdown
@@ -275,7 +317,7 @@ def main():
     st.markdown("### How reliable is your flight?")
     st.caption(
         "**Flight Reliability Check** · Before you book, see how flights "
-        "from five of the busiest U.S. hubs performed in 2025: how often "
+        "from five major U.S. hubs performed in 2025: how often "
         "they were canceled, how often they arrived 30+ minutes late, "
         "and which routes ran smoothly."
     )
@@ -323,7 +365,7 @@ def main():
         destinations_card.metric(
             "Destinations",
             destinations,
-            help="Airports with at least one nonstop flight from this origin.",
+            help="Airports with at least one scheduled nonstop flight from this origin during the selected period.",
             border=True,
         )
 
@@ -365,49 +407,39 @@ def main():
 
         st.caption("Data Source: Bureau of Transportation Statistics.")
 
-    st.markdown("#### Look closer at one route")
-    route_start, route_end = get_period_dates("All of 2025")
-    route_rows = connection.execute(
-        """
-        SELECT DISTINCT destination_airport_code
-        FROM flights
-        WHERE origin_airport_code = ?
-          AND flight_date >= ?
-          AND flight_date < ?
-          AND destination_airport_code IS NOT NULL
-        ORDER BY destination_airport_code
-        """,
-        [origin, route_start, route_end],
-    ).fetchall()
-
-    route_column, _ = st.columns([1, 2])
-    destination = route_column.selectbox(
-        f"Destination from {origin}",
-        [row[0] for row in route_rows],
-        index=None,
-        placeholder="Choose a destination",
-        format_func=lambda code: airport_labels.get(code, code),
-    )
-
-    time_tab, timeline_tab, compare_tab, airline_tab = st.tabs(
+    airline_tab, time_tab, timeline_tab, compare_tab = st.tabs(
         [
+            "Airline Reliability",
             "Time of Day",
             "2025 Timeline & Explore a Day",
             "Compare Your Flight Options",
-            "Airline Reliability",
         ]
     )
     with time_tab:
+        st.subheader("Flight Reliability by Departure Time")
+        time_origin, time_destination, time_period = select_analysis_filters(
+            connection, airport_labels, "time_of_day"
+        )
         show_departure_window_view(
             connection,
-            origin,
-            destination,
-            get_period_month(period),
+            time_origin,
+            time_destination,
+            get_period_month(time_period),
         )
+
     with timeline_tab:
+        st.subheader("Daily Flight Reliability")
+        timeline_origin, timeline_destination, timeline_period = (
+            select_analysis_filters(connection, airport_labels, "timeline")
+        )
+        timeline_start, timeline_end = get_period_dates(timeline_period)
         airline_start, airline_end = get_period_dates("All of 2025")
         airline_codes = get_route_airlines(
-            connection, origin, destination, airline_start, airline_end
+            connection,
+            timeline_origin,
+            timeline_destination,
+            airline_start,
+            airline_end,
         )
         timeline_airline_choice = st.selectbox(
             "Select an airline:",
@@ -415,25 +447,26 @@ def main():
             key="timeline_airline",
             format_func=format_airline,
         )
-        if timeline_airline_choice == "All airlines":
-            timeline_airline = None
-        else:
-            timeline_airline = timeline_airline_choice
+        timeline_airline = (
+            None
+            if timeline_airline_choice == "All airlines"
+            else timeline_airline_choice
+        )
 
         render_timeline(
             connection,
-            origin,
-            start_date,
-            end_date,
-            destination=destination,
+            timeline_origin,
+            timeline_start,
+            timeline_end,
+            destination=timeline_destination,
             airline=timeline_airline,
             airport_labels=airport_labels,
         )
         st.divider()
         render_explore_day(
             connection,
-            origin,
-            destination=destination,
+            timeline_origin,
+            destination=timeline_destination,
             airline=timeline_airline,
             airport_labels=airport_labels,
         )
@@ -441,8 +474,6 @@ def main():
         render_compare_options(
             connection,
             get_comparable_flight_summary,
-            origin,
-            destination,
             airport_labels=airport_labels,
         )
     with airline_tab:
