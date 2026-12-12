@@ -2,11 +2,11 @@
 
 #### Group Members: Alexis Singh, Andrea Findley, Saakshi Philip, Neha Pillai, and Anika Chhillar
 
-![Flight Reliability Check main page with filters, summary cards, and destination map](images/mainpage_map.png)
-
 ## Analysis Goal and Project Overview
 
 Our project looked at the question: How did flight reliability vary by route, airline, date, and scheduled departure time in 2025? The goal of our project was to build an interactive dashboard to help travelers compare historical flight reliability when booking their next flight. In building our database and dashboard, we focused on airline reliability for nonstop domestic flights departing out of five major airport hubs in the United States. These origin airports included DFW (Dallas/Fort Worth), JFK (New York), LAX (Los Angeles), ATL (Atlanta), and ORD (Chicago). We focused on 2025 as it is the most recent, complete year of data (for purposes of comparison to time-relevant data).
+
+![Flight Reliability Check main page with filters, summary cards, and destination map](images/mainpage_map.png)
 
 ## Data Sources and Data Collection
 
