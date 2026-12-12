@@ -1,221 +1,55 @@
-# Final Project
+# How did flight reliability vary by route, airline, date, and scheduled departure time in 2025?
 
-Analysis of 2025 U.S. flight reliability.
+#### Group Members: Alexis Singh, Andrea Findley, Saakshi Philip, Neha Pillai, and Anika Chhillar
 
+## Analysis Goal and Project Overview
 
+Our project looked at the question: How did flight reliability vary by route, airline, date, and scheduled departure time in 2025? The goal of our project was to build an interactive dashboard to help travelers compare historical flight reliability when booking their next flight. In building our database and dashboard, we focused on airline reliability for nonstop domestic flights departing out of five major airport hubs in the United States. These origin airports included DFW (Dallas/Fort Worth), JFK (New York), LAX (Los Angeles), ATL (Atlanta), and ORD (Chicago). We focused on 2025 as it is the most recent, complete year of data (for purposes of comparison to time-relevant data).
 
+## Data Sources and Data Collection
 
+We used data from the [U.S. Bureau of Transportation Statistics](https://www.transtats.bts.gov/PREZIP/), specifically the Marketing Carrier On-Time Performance monthly datasets from 2025. Each file contained the data for scheduled domestic nonstop flights for a given month of the year. The data included route and airline information, scheduled and actual flight times, delays, cancellations, diversions, and operational details such as taxi times. We limited the origin airports to DFW, JFK, LAX, ATL, and ORD to keep our project scope manageable, but we kept all domestic destinations in our final data. The original flight data did not have airport coordinates, so we matched the respective airport to its coordinates using data from [OurAirports](https://ourairports.com/data/) as we needed the coordinates to build the destination map feature.
 
-## Reproducibility
+## Data Cleaning and Methodology
 
-### Download the flight data
+We used Python and pandas to read the monthly CSV files, keep only the columns relevant to reliability, include only our selected five origin airports, and combine the months into one 2025 file. The final file’s columns included flight dates, airport codes, airline codes, scheduled departure times, and flight outcomes. We left out columns such as taxi times and aircraft tail numbers because we wanted to focus on reliability by route, airline, date, and departure window. To finalize cleaning, we renamed the included columns, standardized the cancellation and diversion indicators, and translated cancellation codes (originally listed as A, B, C, D in the dataset) into their respective readable reasons. The resulting dataset contained 1,344,586 scheduled flights (including canceled flights). After cleaning, we matched airport codes in the BTS flight data to coordinates from OurAirports for the destination map. Then, we loaded the data into a local DuckDB database with two tables:
 
-From the project folder, run:
+- **`flights`** contains one row per scheduled flight. Dates are stored as dates, cancellation and diversion indicators are stored as 0 or 1, and missing arrival delays are `NULL`.
+- **`airports`** contains airport codes, names, cities, and coordinates.
 
-```bash
-python -m pip install -r requirements.txt
-python download_flights.py
-```
+The Streamlit dashboard then uses SQL queries to filter flights, join airport details, and calculate counts and rates. We used Plotly to create the charts and the map.
 
-The script downloads all 12 monthly 2025 ZIP files from the
-[BTS Marketing Carrier archive](https://www.transtats.bts.gov/PREZIP/)
-into `data/raw/`. Rerunning it skips ZIPs that already pass the download check.
+### Reliability Measures
 
+- **Cancellation rate** is canceled flights divided by scheduled flights.
+- **30+ minute arrival delay rate** is flights arriving at least 30 minutes after their scheduled arrival time divided by flights with a recorded arrival delay. We did not include canceled and diverted flights in this measure.
+- **Departure windows** were defined by scheduled local departure time at the origin airport: overnight meant flights from 12:00 a.m. to 5:59 a.m., morning included flights from 6 a.m. to 11:59 a.m., afternoon means 12:00 p.m. to 5:59 p.m., and evening is 6 p.m. to 11:59 p.m.
 
-### Build the database (Alexis)
+## Using the Dashboard
 
-We use [DuckDB](https://duckdb.org/) as our database. It's a single file in the project folder, so there's no server or password to set up. Python connects to it directly, runs the SQL, and sends the results to the Streamlit app.
+The overview’s **Origin Airport** and **Period** controls update the map and four summary cards. The cards show scheduled flights, nonstop destinations, cancellation rate, and the 30+ minute arrival delay rate. On the map, larger dots indicate more scheduled flights, and the greener dots indicate lower delay rates relative to that origin’s overall delay rate for the selected time period. You can hover over a dot to see the stats for that respective destination, which include scheduled flight count and cancellation and delay rates.
 
-After downloading the flight data, in bash run:
+The **Airline Reliability** tab allows you to select an origin, destination, and time period, and then compare airlines by cancellation rate or 30+ minute arrival delay rate. The table can be referenced for more in-depth stats for your origin/destination/time period selection.
 
-```
-python clean_flights.py
-python build_database.py
-```
+On the **Time of Day** feature, you are also able to choose an origin, destination, time period, and airline to investigate 2025 delay rates and cancellation rates by time of day for your selections. The table at the bottom of this feature also allows the user to see more in-depth stats.
 
-`clean_flights.py` combines the 12 monthly files into `data/clean/flights_2025.csv`. `build_database.py` loads that CSV into `data/flights.duckdb`. Running it again rebuilds the database, so you always get the same result.
+The **2025 Timeline & Explore a Day** tab allows for a more granular investigation into daily cancellation and delay rates. You can play around with the timeline plot, which graphs daily cancellation and delay rates on the basis of the entire year or month, and then you can hover over the chart for specific stats regarding a particular day. On the Explore a Day section, you can choose a particular date to see cancellation and delay breakdowns by airline, destination, or departure window, along with cancellation reasons and individual flight records.
 
-#### Tables
+Finally, the **Compare Your Flight Options** was more of a fun interactive element in which a user can choose their origin airport and enter up to three flight options they’re considering booking in the current day (so they would enter in the future date, departure time, airline, and destination of a particular future flight they’re considering booking from their origin airport). Once they hit “Compare options”, the app displays historical delay/cancellation results using the 2025 flights that were on the same route and marketing airline in the same calendar month and departure window as the respective option they entered into the feature. Note: when there are no scheduled flights or no recorded arrivals for the selected route (from the 2025 data), the corresponding rate is unavailable.
 
-`flights` has one row per scheduled flight from ATL, DFW, JFK, LAX, or ORD in 2025 (1,344,586 rows), including canceled flights. `flight_date` is stored as a date, and `was_cancelled` and `was_diverted` are stored as 1 or 0. Missing arrival delays are left as NULL instead of 0, so they don't get counted as on time.
+## Findings
 
-`airports` has one row per airport in the flight data, with the airport code, name, city, latitude, and longitude. The flight data doesn't have coordinates, so the map uses this table to place each destination.
+Given our various features, there were many interesting findings depending on origin airport, destination airport, airline, time of day, day of the year, month, etc. To focus on the big picture for each of our features, we found several interesting trends for “All of 2025”.
 
-#### Airport data
+### Airline Reliability
 
-The coordinates come from [OurAirports](https://ourairports.com/data/). The script downloads their `airports.csv` into `data/raw/` the first time it runs.
+First, using our Airline Reliability feature, we saw that, across the five origin airports, American Airlines, Frontier, and JetBlue had the highest cancellation rates in 2025, at 2.5%, 2.4%, and 2.0% respectively across the entire year (with Delta being the next highest at 1.4%). For 30+ minute arrival delay rate, Frontier, American, and JetBlue led the rankings again, with delay rates of 24.0%, 19.3%, and 19.2%, respectively (with the next highest being United at 15.9%).
 
-We only keep airports with scheduled passenger service, because some closed airports share a code with an active one and would create duplicates. Also, OurAirports lists Palm Beach International as DJT, but the BTS data uses PBI, so we changed it to PBI to match.
+### Timeline & Explore a Day
 
-#### Checks
+Next, we used the Timeline feature to look for days with unusually high cancellation or delay rates across all five origin airports. In tandem with the Explore a Day feature, we found that 1,102 of 3,364 scheduled flights were canceled on January 10, giving the highest cancellation rate of the year at 32.8%. December 7th was the day with the highest 30+ minute arrival delay rate across the five origin airports, at 54.3% (1,879 delayed flights out of 3,459 recorded arrivals). We also identified the date with the highest cancellation rate for each origin, and the results are shown in the following table:
 
-The script prints these checks every time it runs:
-
-| Check | Expected |
-|---|---|
-| Flights | 1,344,586 |
-| Origin airports | 5 |
-| Months | 12 |
-| Duplicate airport codes | 0 |
-| Flights after joining airports | 1,344,586 |
-| Destinations missing coordinates | 0 |
-
-### Run the app (Alexis)
-
-Before running the app, make sure you've done the steps above: installed the requirements, downloaded the data, cleaned it, and built the database. The app reads from `data/flights.duckdb`, so it won't work until that file exists.
-
-Then, from the project folder, run:
-
-```bash
-streamlit run app.py
-```
-
-This starts the app on your computer, and it should open in your browser at `http://localhost:8501`. If it doesn't open on its own, copy that link into your browser.
-
-If you get `streamlit: command not found`, try this instead:
-
-```bash
-python -m streamlit run app.py
-```
-
-To stop the app, go back to the terminal and press Control + C.
-
-### Compare Options tests
-
-After completing the download and database setup steps above, run these commands from the project folder:
-
-```bash
-python -m unittest test_compare_options.py
-python -m unittest test_compare_options_view.py
-```
-
-The query tests check examples with historical matches and with no matches. The view test checks how proposed departure times are assigned to departure windows.
-
-
-## Using the dashboard (Alexis)
-
-The dashboard is for someone deciding which flight to book. It answers questions like: how often do flights from Dallas get canceled? Which routes from Chicago are usually late? Is a morning flight better than an evening one?
-
-It's built with [Streamlit](https://streamlit.io/), which turns a Python script into a web page, and the charts are made with Plotly. When you change a filter, the app runs a SQL query on the DuckDB database and updates the numbers.
-
-#### A few terms
-
-- **Origin:** the airport the flight leaves from. Our data covers five big hubs: ATL (Atlanta), DFW (Dallas/Fort Worth), JFK (New York), LAX (Los Angeles), and ORD (Chicago O'Hare).
-- **Destination:** the airport the flight goes to.
-- **Period:** the time range you're looking at, either all of 2025 or one month.
-- **Scheduled flights:** every flight that was planned, including ones that ended up canceled.
-- **30+ minute delay:** a flight that arrived at least 30 minutes after its scheduled arrival time.
-- **Recorded arrival:** a flight that actually landed at its destination and has an arrival delay in the data. Canceled and diverted flights don't have one.
-- **Departure window:** the part of the day the flight was scheduled to leave: overnight (before 6 a.m.), morning (6 a.m. to noon), afternoon (noon to 6 p.m.), or evening (6 p.m. onward).
-
-#### Filters and summary
-
-At the top left, pick an origin airport and a period. The app starts on DFW in January.
-
-The four cards under the filters show:
-
-- how many flights were scheduled from that origin
-- how many destinations it had nonstop flights to
-- the percentage of scheduled flights that were canceled
-- the percentage of flights with a recorded arrival that were at least 30 minutes late
-
-Hovering over the ? on a card explains how that number is calculated.
-
-#### Destination map (Alexis)
-
-The map shows where you can fly nonstop from the chosen origin. Each dot is one destination.
-
-- **Size:** bigger dots mean more scheduled flights on that route.
-- **Color:** green means the route's 30+ minute delay rate was below the origin's overall rate for the selected period. Red means it was above, and orange is close to it. The colors only stretch 10 percentage points above and below the overall rate, so one really bad route doesn't make every other dot look green.
-- **Hover:** shows the airport code and city, the number of scheduled flights, the cancellation rate, and the 30+ minute arrival delay rate.
-
-Some destinations don't show up on the map:
-
-- If a route had no recorded arrivals in the period (for example, every flight was canceled), there's no delay rate to color it, so it's left off. A note under the map says how many.
-- The U.S. map doesn't include Puerto Rico or the U.S. Virgin Islands, so those routes only show up in the cards, the dropdown, and the tabs.
-
-#### Looking at one route
-
-Under the map, "Look closer at one route" has a destination dropdown. It lists every airport the origin had flights to in 2025, in alphabetical order. For example, if DFW is your origin and you select DEN, the tabs that use the destination filter show only flights from DFW to DEN. If you leave it blank, they show all flights from the origin. Changing the origin clears your destination selection, but changing the period keeps it.
-
-There are four tabs. Some teammates describe their tabs in more detail in the Analysis section below.
-
-- **Time of Day:** were flights at certain times of day canceled or delayed more often?
-- **2025 Timeline & Explore a Day:** which days were the worst, and what happened to each flight on a given day?
-- **Compare Your Flight Options:** how did flights like the ones you're choosing between do in 2025?
-- **Airline Reliability:** how do airlines compare to each other?
-
-The Time of Day and Timeline tabs use the origin, destination, and period from above. Compare Your Flight Options uses the origin and destination, and Airline Reliability has its own filters.
-
-#### Time of Day (Saakshi)
-
-The Time of Day tab allows users to compare flight reliability across four scheduled departure windows: overnight, morning, afternoon, and evening. 
-
-The tab uses the selected origin, destination, and period from the main dashboard. Users can further narrow their selection using the airline dropdown or select "All Airlines" to examine overall reliability. 
-
-- **Cancellation Rate**: displays the percentage of scheduled flights that were cancelled in each departure window. 
-- **Long-Delay Rate**: displays the percentage of flights with recorded arrivals that arrived at least 30 minutes late. 
-- **Underlying Flight Statistics**: displays the flight counts used to calculate each rate, allowing users to consider sample sizes when comparing departure windows. 
-
-The bar chart updates whenever the selected filters or reliability metric change. Missing rates indicate that there is insufficient data to calculate the selected metric, rather than a 0% cancellation or delay rate. 
-
-#### How the rates are calculated
-
-Every part of the app uses the same rules, so the numbers match across tabs:
-
-- **Cancellation rate** = canceled flights ÷ all scheduled flights.
-- **30+ minute delay rate** = flights that arrived 30+ minutes late ÷ flights with a recorded arrival. Canceled and diverted flights are left out, because they never arrived and can't be on time or late.
-
-For example, if a route had 100 scheduled flights and 4 were canceled, the cancellation rate is 4 ÷ 100 = 4%. Of the 96 that arrived, if 12 were 30+ minutes late, the delay rate is 12 ÷ 96 = 12.5%.
-
-If there aren't any flights to calculate a rate from, the app shows "No data" instead of 0%, because 0% would wrongly suggest the flights were perfect.
-
-These numbers describe what happened in 2025. They aren't predictions for future flights.
-
-#### Example
-
-1. Pick **ORD** and **December**.
-2. Look for a red dot. That route had a higher 30+ minute delay rate than ORD overall that month.
-3. Pick that destination in the dropdown.
-4. Open **Time of Day** to see whether morning flights on that route did better than evening ones.
-
-
-
-## Analysis
-
-### Comparing airlines on ORD → LGA
-
-For each option, the comparison matches flights by route, marketing airline, the proposed date’s month in 2025, and the scheduled departure window. Cancellation rates use all scheduled flights. The 30+ minute arrival-delay rate uses only flights with a recorded arrival delay.
-
-For a proposed ORD → LGA flight on October 15 at 8:00 a.m., the comparison uses October 2025 flights in the 6 a.m. to before-noon window:
-
-| Airline | Scheduled flights | Cancellations | 30+ minute arrival delays |
-|---|---:|---:|---:|
-| United (UA) | 182 | 0 of 182 (0.00%) | 24 of 182 (13.19%) |
-| American (AA) | 145 | 2 of 145 (1.38%) | 26 of 142 (18.31%) |
-| Delta (DL) | 108 | 3 of 108 (2.78%) | 9 of 104 (8.65%) |
-
-In this sample, United had the lowest cancellation rate, while Delta had the lowest 30+ minute delay rate. Delta’s delay rate was 4.53 percentage points lower than United’s, but its cancellation rate was 2.78 points higher. No airline had the lowest rate on both measures.
-
-These are historical results, not a prediction or guarantee for a future flight. The airlines also have different sample sizes, and this comparison does not account for factors such as day-specific weather or schedule differences.
-Future analysis could repeat this comparison across more routes and months and add daily weather data to see whether the differences persist after accounting for weather. 
-
-
-### Daily Disruptions  (Anika)
-The timeline examines how cancellations and long arrival-delay rates changed across dates in 2025. 'Explore a Day' dashboard lets users select a date and inspect its totals, breakdowns, cancellation reasons and the flight details. 
-
-We calculated both rates in DuckDB using the selected origin, date, and optional destination and airline filters. The following rates were calculated: 
-
-- Cancellation rate: cancelled flights divided by all scheduled flights 
-- Long-delay rate: arrivals delayed at least 30 minutes divided by flights with a recorded arrival delay 
-
-Rates are expressed as percentages. Missing arrival delays are excluded from the delay denominator. A zero denominator produces "No data," rather than 0%. 
-
-### Findings (Anika)
-
-For each origin, we identified the date with the highest cancellation rates in 2025. The delay rates below describes the same dates. 
-
-| Origin | Date | Cancelled / scheduled flights | Cancellation rate | Long delays / recorded arrivals | Long-delay rate |
+| Origin | Date in 2025 | Canceled / scheduled flights | Cancellation rate | 30+ minute delays / recorded arrivals | Delay rate |
 |---|---|---:|---:|---:|---:|
 | ATL | January 10 | 738 / 863 | 85.5% | 121 / 125 | 96.8% |
 | DFW | January 9 | 758 / 886 | 85.6% | 104 / 126 | 82.5% |
@@ -223,65 +57,76 @@ For each origin, we identified the date with the highest cancellation rates in 2
 | LAX | November 9 | 44 / 571 | 7.7% | 141 / 524 | 26.9% |
 | ORD | November 29 | 631 / 1,042 | 60.6% | 366 / 409 | 89.5% |
 
-The highest daily cancellation rates varied substantially across origins. ATL and DFW each had a day when ~86^ of scheduled flights were cancelled. LAX's highest daily cancellation rate was 7.7%. 
+### Time of Day
 
-On the peak cancellation dates for ATL, DFW, JFK, and ORD, more than 80% of flights with recorded arrival delays arrived within 30 minutes late. These delay rates describe recorded arrivals, while cancellation rates describe all scheduled flights. 
+From our “Time of Day” feature, we found that, for all five origin airports (pooled together), flights departing in the evening (6 p.m. to 11:59 p.m.) had the highest cancellation rate (2.5%) and highest 30+ minute arrival delay rate (22.7%) compared to other times of day. We also compared delay and cancellation rates for all of 2025 at the origin airport level, with the results in the tables below:
 
-### Limitations (Anika)
+**Cancellation rate**
 
-These are the peak cancellation days, not annual averages or the dates with the highest delay rates. They occured on different dates and do not establish which airport is generally most reliable. 
-
-The analysis covers only five origin airports during 2025. Missing arrival delays are excluded from delay rates. Cancellation reasons are available, but reasons for arrival delays are not included in the cleaned dataset. These results describe historical outcomes and do not establish causes or predict future performance. 
-
-### Future (Anika)
-
-Future analysis could compare annual and monthly rates, include more airports and years, and add weather data to investigate factors associated with daily disruptions. 
-
-
-### Time-of-Day Reliability (Saakshi)
-
-The time-of-day analysis examines whether flights scheduled earlier in the day are generally more reliable than flights scheduled later in the day. Using DuckDB, we grouped flights by their scheduled departure windows and calculated cancellation and long-delay rates for each group. 
-
-We first compared morning and evening flights across all five origin airports in 2025. We then examined a specific route and airline to determine whether similar patterns could be observed when holding these two factors constant. 
-
-### Findings (Saakshi)
-
-The table below compares morning and evening flight reliability across all five origin airports, including all destinations and marketing airlines in 2025. 
-
-| Origin | Morning Cancellation Rate | Evening Cancellation Rate | Morning Long-delay rate | Evening Long-delay rate |
+| Origin | Overnight | Morning | Afternoon | Evening |
 |---|---:|---:|---:|---:|
-| ATL | 1.33% | 1.91% | 9.29% | 21.82% |
-| DFW | 2.14% | 3.48% | 12.79% | 26.27% | 
-| JFK | 1.29% | 4.33% | 10.20% | 25.34% |
-| LAX | 0.66% | 0.79% | 8.99% | 13.17% | 
-| ORD | 1.10% | 2.66% | 12.63% | 24.69% | 
+| ATL | 1.72% | 1.33% | 1.24% | 1.91% |
+| DFW | 1.74% | 2.14% | 2.79% | 3.48% |
+| JFK | 1.47% | 1.29% | 2.25% | 4.33% |
+| LAX | 1.01% | 0.66% | 0.75% | 0.79% |
+| ORD | 2.57% | 1.10% | 1.69% | 2.66% |
 
-Across all five airports, evening flights had higher cancellation and long-delay rates than morning flights. JFK had the largest difference in long-delay rates between morning and evening flights, at approximately 15.14 percentage points, while LAX had the smallest difference.
+**30+ minute arrival delay rate**
 
-However, reliability did not consistently decrease throughout the day at every airport. For example, LAX had a higher long-delay rate in the afternoon than in the evening. 
+| Origin | Overnight | Morning | Afternoon | Evening |
+|---|---:|---:|---:|---:|
+| ATL | 7.34% | 9.29% | 17.28% | 21.82% |
+| DFW | 6.48% | 12.79% | 21.94% | 26.27% |
+| JFK | 6.50% | 10.20% | 19.18% | 25.34% |
+| LAX | 4.85% | 8.99% | 14.19% | 13.17% |
+| ORD | 7.55% | 12.63% | 20.55% | 24.69% |
 
-**Comparing American Airlines flights on DFW --> DEN**
+Evening flights had the highest cancellation and delay rates at four of the five airports. LAX was the only break in the pattern, with cancellations being highest overnight, and delays being highest in the afternoon.
 
-To account for some of the differences in airline operations and routes, we examines American Airlines flights from DFW to DEN across departure windows in 2025. 
+### Compare Your Flight Options Example: DFW → AUS
 
-| Departure window | Scheduled flights | Cancellations | 30+ minute arrival delays |
-|---|---:|---:|---:|
-| Morning | 1,020 | 26 of 1,020 (2.55%) | 153 of 992 (15.42%) |
-| Afternoon | 1,065 | 30 of 1,065 (2.82%) | 276 of 1,030 (26.80%) |
-| Evening | 945 | 33 of 945 (3.49%) | 374 of 908 (41.19%) |
+If you’re considering two American Airlines flights from Dallas/Fort Worth (DFW) to Austin (AUS) on December 15, 2026, one around 9 a.m. and the other around 2 p.m., you can enter those details into the Compare Your Flight Options tab. The dashboard then uses matching American Airlines flights from December 2025 flying from DFW to AUS and groups them by scheduled departure window. For the morning option, none of the 151 scheduled flights were canceled, and 25 of 151 recorded arrivals (16.6%) were at least 30 minutes late. For the afternoon option, again, none of the 138 scheduled flights were canceled, and 33 of 138 recorded arrivals (23.9%) were at least 30 minutes late. In that historical sample, the morning option had a lower delay rate. Certainly, this does not tell the user what will happen in 2026, but it is an interesting historical comparison.
 
-There were no scheduled overnight flights for this particular route and airline combination. 
+## Limitations
 
-Even when holding the route and airline constant, both cancellation and long-delay rates increased across the three observed departure windows. The evening long-delay rate was approximately 25.77% higher than the morning rate. 
+The data we used only included domestic nonstop flights, so we couldn’t look at layover information or international flights. We also limited the data to five origin airports in only the year 2025 given our limitations on time, so we were unable to see if the same patterns hold for other airports or years. Additionally, factors such as weather, airport congestion, and airline scheduling could’ve contributed to the patterns we saw, but we did not account for those factors in the scope of our project. We also didn’t include flight prices, so we couldn’t investigate whether a more reliable option costs more than a less reliable option.
 
-One possible explanation is that disruptions accumulate throughout the day, as delays on earlier flights may affect subsequent flights. However, further analysis would be needed to determine whether this explains the observed pattern. 
+## Extensions
 
-From a consumer's perspective, these observations would suggest that departure time may be an important consideration when comparing flight options, alongside factors such as price and airline. 
+With more time in the future, we would expand this dashboard to allow a user to select any airport in the United States as their “origin” airport, rather than limiting the options to only five major hubs. We would also expand the data to include more years of historical data, as, presumably, more years of data would reveal if the patterns we found persist (or how they differ). Another dimension we would like to include is flight pricing, as it would be even more informative and interesting to include features that help a user compare flight reliability to the price they’re paying to fly on a given day, time of day, or airline, and whether mitigating reliability risks is associated with higher prices, or if lower prices are already associated with more reliable flights, etc. There are many other features we could envision including, such as embedding current-day flight data, developing and evaluating actual forecasts for future flight reliability, predictions for “missing or making your layover”, and more. It would also be ideal to include nonstop international flights from the origin airports that offer such flights.
 
-### Limitations (Saakshi)
+## Reproducibility
 
-These results describe historical patterns and do not establish a causal relationship between departure time and flight reliability. Other factors, such as weather conditions, airport congestion, and airline scheduling, may contribute to the differences observed. The number of scheduled flights also varies across departure windows, so comparisons involving smaller sample sizes should be interpreted with caution. In addition, this analysis is limited to five origin airports and one year of flight data, so the results for American Airlines on DFW --> DEN may not necessarily apply to other routes or airlines.
+From the project folder, install the dependencies, download the data, clean it, and build the local database:
 
-### Future (Saakshi)
+```bash
+python -m pip install -r requirements.txt
+python download_flights.py
+python clean_flights.py
+python build_database.py
+```
 
-Future analysis could incorporate weather conditions, airport congestion, layovers/connecting flight delays, and aircraft rotation data to better understand why flight reliability varies throughout the day. 
+- `download_flights.py` downloads the 12 monthly BTS ZIP files to `data/raw/`.
+- `clean_flights.py` writes the combined data to `data/clean/flights_2025.csv`.
+- `build_database.py` downloads the OurAirports file to `data/raw/` and builds `data/flights.duckdb`.
+
+The database build prints the following checks:
+
+| Check | Expected value |
+|---|---:|
+| Scheduled flights | 1,344,586 |
+| Origin airports | 5 |
+| Months | 12 |
+| Duplicate airport codes | 0 |
+| Flights after joining airport data | 1,344,586 |
+| Destinations missing coordinates | 0 |
+
+### Run the App
+
+After building the database, run:
+
+```bash
+python -m streamlit run app.py
+```
+
+Open [http://localhost:8501](http://localhost:8501) if the browser does not open automatically. Press Control+C in the terminal to stop the app.
