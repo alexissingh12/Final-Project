@@ -37,11 +37,11 @@ def show_departure_window_view(
 
     airline = st.selectbox(
         "Select an airline:",
-        ["All Airlines"] + airlines["marketing_airline_code"].tolist(),
+        ["All airlines"] + airlines["marketing_airline_code"].tolist(),
         format_func=lambda code: AIRLINE_LABELS.get(code, code),
     )
 
-    if airline == "All Airlines":
+    if airline == "All airlines":
         airline = None
 
     results = departure_window_reliability(
@@ -73,8 +73,6 @@ def show_departure_window_view(
 
     results[count_columns] = results[count_columns].fillna(0).astype(int)
 
-    st.subheader("Flight Reliability by Departure Time")
-
     metric = st.radio(
         "Select a reliability metric:",
         ["Cancellation Rate", "30+ Minute Arrival Delay Rate"],
@@ -83,14 +81,15 @@ def show_departure_window_view(
 
     if metric == "Cancellation Rate":
         rate_column = "cancellation_rate"
-        st.caption("Percentage of all scheduled flights that were cancelled.")
+        st.caption("Percentage of scheduled flights in each window that were canceled.")
     else:
         rate_column = "long_delay_rate"
         st.caption(
-            "Percentage of flights with recorded arrival delays "
-            "that arrived at least 30 minutes late."
+            "Percentage of recorded arrivals in each window "
+            "that were at least 30 minutes late."
         )
 
+    st.caption("Departure times are local to each origin airport.")
     st.caption(
         "Missing rates indicate insufficient data to calculate "
         "the selected metric, not a 0% rate."
@@ -118,12 +117,7 @@ def show_departure_window_view(
 
     st.plotly_chart(fig)
     table_results = results.copy()
-    for column in ["cancellation_rate", "long_delay_rate"]:
-        table_results[column] = (
-            table_results[column]
-            .map("{:.1f}%".format, na_action="ignore")
-            .fillna("No data")
-        )
+
     st.subheader("Underlying Flight Statistics")
 
     if metric == "Cancellation Rate":
@@ -135,12 +129,14 @@ def show_departure_window_view(
                     "cancelled_flights",
                     "cancellation_rate",
                 ]
-            ].style.format("{:,}", subset=["scheduled_flights", "cancelled_flights"]),
+            ]
+            .style.format("{:,}", subset=["scheduled_flights", "cancelled_flights"])
+            .format("{:.1f}%", subset=["cancellation_rate"], na_rep="No data"),
             hide_index=True,
             column_config={
                 "departure_window": "Scheduled Departure Window",
                 "scheduled_flights": "Scheduled Flights",
-                "cancelled_flights": "Cancelled Flights",
+                "cancelled_flights": "Canceled Flights",
                 "cancellation_rate": "Cancellation Rate",
             },
         )
@@ -154,9 +150,11 @@ def show_departure_window_view(
                     "long_delays",
                     "long_delay_rate",
                 ]
-            ].style.format(
+            ]
+            .style.format(
                 "{:,}", subset=["scheduled_flights", "recorded_arrivals", "long_delays"]
-            ),
+            )
+            .format("{:.1f}%", subset=["long_delay_rate"], na_rep="No data"),
             hide_index=True,
             column_config={
                 "departure_window": "Scheduled Departure Window",

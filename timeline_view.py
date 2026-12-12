@@ -42,10 +42,9 @@ def render_timeline(
 
     The start date is included; the end date is excluded.
     """
-    st.subheader("Daily Flight Reliability")
 
     labels = airport_labels or {}
-    route = labels.get(origin, origin)
+    route = "All Five Origin Airports" if origin is None else labels.get(origin, origin)
     if destination is not None:
         route += f" → {labels.get(destination, destination)}"
 
@@ -123,7 +122,7 @@ def render_timeline(
         chart.update_traces(marker={"size": 6})
 
     if rate_column == "cancellation_rate":
-        count_label = " scheduled flights cancelled"
+        count_label = " scheduled flights canceled"
     else:
         count_label = " recorded arrivals were 30+ minutes late"
 
@@ -143,7 +142,7 @@ def render_timeline(
 
     if rate_column == "cancellation_rate":
         st.caption(
-            "Cancelled flights divided by all scheduled flights, "
+            "Canceled flights divided by all scheduled flights, "
             "including cancellations."
         )
     else:
@@ -176,7 +175,7 @@ def render_cancellation_reasons(
             ) AS reason,
             COUNT(*) AS cancelled_flights
         FROM flights
-        WHERE origin_airport_code = ?
+        WHERE (? IS NULL OR origin_airport_code = ?)
           AND flight_date = CAST(? AS DATE)
           AND (? IS NULL OR destination_airport_code = ?)
           AND (? IS NULL OR marketing_airline_code = ?)
@@ -185,6 +184,7 @@ def render_cancellation_reasons(
         ORDER BY cancelled_flights DESC, reason;
         """,
         [
+            origin,
             origin,
             selected_date,
             destination,
@@ -205,7 +205,7 @@ def render_cancellation_reasons(
         orientation="h",
         text="cancelled_flights",
         labels={
-            "cancelled_flights": "Cancelled flights",
+            "cancelled_flights": "Canceled flights",
             "reason": "Reported reason",
         },
     )
@@ -219,7 +219,8 @@ def render_cancellation_reasons(
     if reasons["cancelled_flights"].max() <= 10:
         chart.update_xaxes(dtick=1)
     chart.update_traces(
-        hovertemplate=("%{y}<br>" "%{x:,.0f} cancelled flights" "<extra></extra>")
+        texttemplate="%{x:,.0f}",
+        hovertemplate=("%{y}<br>" "%{x:,.0f} canceled flights" "<extra></extra>"),
     )
 
     st.plotly_chart(chart)
@@ -248,8 +249,8 @@ def render_explore_day(
     )
 
     st.caption(
-        "Uses the origin and destination chosen above. "
-        "This date is independent of the timeline period. "
+        "Uses the origin, destination, and airline chosen above. "
+        "The Period filter applies to the timeline only. "
         "Departure times are local to the origin airport."
     )
 
@@ -278,7 +279,7 @@ def render_explore_day(
         format_rate(summary["cancellation_rate"]),
     )
     columns[1].caption(
-        f"{int(summary['cancelled_flights']):,} cancelled out of "
+        f"{int(summary['cancelled_flights']):,} canceled out of "
         f"{int(summary['scheduled_flights']):,} scheduled flights."
     )
 
@@ -286,9 +287,11 @@ def render_explore_day(
         "30+ Minute Arrival Delay Rate",
         format_rate(summary["long_delay_rate"]),
     )
+    long_delays = int(summary["long_delays"])
+    verb = "was" if long_delays == 1 else "were"
     columns[2].caption(
-        f"{int(summary['long_delays']):,} long delays out of "
-        f"{int(summary['recorded_arrivals']):,} recorded arrivals."
+        f"{long_delays:,} of {int(summary['recorded_arrivals']):,} "
+        f"recorded arrivals {verb} at least 30 minutes late."
     )
 
     st.markdown("#### Day Breakdown")
@@ -324,14 +327,12 @@ def render_explore_day(
                 "6 p.m. onward": "Evening (6 p.m. onward)",
             }
         )
-    for column in ["cancellation_rate", "long_delay_rate"]:
-        breakdown[column] = breakdown[column].map(format_rate)
 
     breakdown = breakdown.rename(
         columns={
             "category": group_label,
             "scheduled_flights": "Scheduled Flights",
-            "cancelled_flights": "Cancelled Flights",
+            "cancelled_flights": "Canceled Flights",
             "cancellation_rate": "Cancellation Rate",
             "recorded_arrivals": "Recorded Arrivals",
             "long_delays": "30+ Minute Delays",
@@ -339,7 +340,20 @@ def render_explore_day(
         }
     )
 
-    st.dataframe(breakdown, hide_index=True)
+    st.dataframe(
+        breakdown.style.format(
+            {
+                "Scheduled Flights": "{:,}",
+                "Canceled Flights": "{:,}",
+                "Recorded Arrivals": "{:,}",
+                "30+ Minute Delays": "{:,}",
+                "Cancellation Rate": "{:.1f}%",
+                "30+ Minute Arrival Delay Rate": "{:.1f}%",
+            },
+            na_rep="No data",
+        ),
+        hide_index=True,
+    )
 
     render_cancellation_reasons(
         connection,
@@ -360,6 +374,12 @@ def render_explore_day(
         .fillna("—")
     )
     flights["airline"] = flights["airline"].map(format_airline)
+    flights["outcome"] = flights["outcome"].replace(
+        {
+            "Cancelled": "Canceled",
+            "By scheduled arrival time": "On time or early",
+        }
+    )
 
     if airport_labels:
         flights["destination"] = flights["destination"].replace(airport_labels)
@@ -368,6 +388,7 @@ def render_explore_day(
         [
             "airline",
             "flight_number",
+            "origin",
             "destination",
             "scheduled_departure_local",
             "outcome",
@@ -377,6 +398,7 @@ def render_explore_day(
         columns={
             "airline": "Airline",
             "flight_number": "Flight Number",
+            "origin": "Origin",
             "destination": "Destination",
             "scheduled_departure_local": "Scheduled Departure",
             "outcome": "Outcome",
