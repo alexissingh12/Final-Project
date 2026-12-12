@@ -147,6 +147,18 @@ There are four tabs. Some teammates describe their tabs in more detail in the An
 
 The Time of Day and Timeline tabs use the origin, destination, and period from above. Compare Your Flight Options uses the origin and destination, and Airline Reliability has its own filters.
 
+#### Time of Day (Saakshi)
+
+The Time of Day tab allows users to compare flight reliability across four scheduled departure windows: overnight, morning, afternoon, and evening. 
+
+The tab uses the selected origin, destination, and period from the main dashboard. Users can further narrow their selection using the airline dropdown or select "All Airlines" to examine overall reliability. 
+
+- **Cancellation Rate**: displays the percentage of scheduled flights that were cancelled in each departure window. 
+- **Long-Delay Rate**: displays the percentage of flights with recorded arrivals that arrived at least 30 minutes late. 
+- **Underlying Flight Statistics**: displays the flight counts used to calculate each rate, allowing users to consider sample sizes when comparing departure windows. 
+
+The bar chart updates whenever the selected filters or reliability metric change. Missing rates indicate that there is insufficient data to calculate the selected metric, rather than a 0% cancellation or delay rate. 
+
 #### How the rates are calculated
 
 Every part of the app uses the same rules, so the numbers match across tabs:
@@ -226,4 +238,50 @@ The analysis covers only five origin airports during 2025. Missing arrival delay
 Future analysis could compare annual and monthly rates, include more airports and years, and add weather data to investigate factors associated with daily disruptions. 
 
 
+### Time-of-Day Reliability (Saakshi)
 
+The time-of-day analysis examines whether flights scheduled earlier in the day are generally more reliable than flights scheduled later in the day. Using DuckDB, we grouped flights by their scheduled departure windows and calculated cancellation and long-delay rates for each group. 
+
+We first compared morning and evening flights across all five origin airports in 2025. We then examined a specific route and airline to determine whether similar patterns could be observed when holding these two factors constant. 
+
+### Findings (Saakshi)
+
+The table below compares morning and evening flight reliability across all five origin airports, including all destinations and marketing airlines in 2025. 
+
+| Origin | Morning Cancellation Rate | Evening Cancellation Rate | Morning Long-delay rate | Evening Long-delay rate |
+|---|---:|---:|---:|---:|
+| ATL | 1.33% | 1.91% | 9.29% | 21.82% |
+| DFW | 2.14% | 3.48% | 12.79% | 26.27% | 
+| JFK | 1.29% | 4.33% | 10.20% | 25.34% |
+| LAX | 0.66% | 0.79% | 8.99% | 13.17% | 
+| ORD | 1.10% | 2.66% | 12.63% | 24.69% | 
+
+Across all five airports, evening flights had higher cancellation and long-delay rates than morning flights. JFK had the largest difference in long-delay rates between morning and evening flights, at approximately 15.14 percentage points, while LAX had the smallest difference.
+
+However, reliability did not consistently decrease throughout the day at every airport. For example, LAX had a higher long-delay rate in the afternoon than in the evening. 
+
+**Comparing American Airlines flights on DFW --> DEN**
+
+To account for some of the differences in airline operations and routes, we examines American Airlines flights from DFW to DEN across departure windows in 2025. 
+
+| Departure window | Scheduled flights | Cancellations | 30+ minute arrival delays |
+|---|---:|---:|---:|
+| Morning | 1,020 | 26 of 1,020 (2.55%) | 153 of 992 (15.42%) |
+| Afternoon | 1,065 | 30 of 1,065 (2.82%) | 276 of 1,030 (26.80%) |
+| Evening | 945 | 33 of 945 (3.49%) | 374 of 908 (41.19%) |
+
+There were no scheduled overnight flights for this particular route and airline combination. 
+
+Even when holding the route and airline constant, both cancellation and long-delay rates increased across the three observed departure windows. The evening long-delay rate was approximately 25.77% higher than the morning rate. 
+
+One possible explanation is that disruptions accumulate throughout the day, as delays on earlier flights may affect subsequent flights. However, further analysis would be needed to determine whether this explains the observed pattern. 
+
+From a consumer's perspective, these observations would suggest that departure time may be an important consideration when comparing flight options, alongside factors such as price and airline. 
+
+### Limitations (Saakshi)
+
+These results describe historical patterns and do not establish a causal relationship between departure time and flight reliability. Other factors, such as weather conditions, airport congestion, and airline scheduling, may contribute to the differences observed. The number of scheduled flights also varies across departure windows, so comparisons involving smaller sample sizes should be interpreted with caution. In addition, this analysis is limited to five origin airports and one year of flight data, so the results for American Airlines on DFW --> DEN may not necessarily apply to other routes or airlines.
+
+### Future (Saakshi)
+
+Future analysis could incorporate weather conditions, airport congestion, layovers/connecting flight delays, and aircraft rotation data to better understand why flight reliability varies throughout the day. 
